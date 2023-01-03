@@ -1,3 +1,5 @@
+![CI](https://github.com/carrot-kpi/ipfs-pinner/actions/workflows/ci.yml/badge.svg)
+
 # Carrot KPI IPFS pinner
 
 This package implements a daemon in Rust that listens for template
