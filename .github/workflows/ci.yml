@@ -1,8 +1,9 @@
 name: CI
 on:
   push:
-    - main
-    - develop
+    branches:
+      - main
+      - develop
   pull_request:
     types: [opened, synchronize, reopened]
 jobs:
