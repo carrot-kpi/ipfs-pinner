@@ -16,6 +16,8 @@ jobs:
         uses: actions-rs/toolchain@v1
         with:
           toolchain: stable
+      - name: Build
+        run: cargo build
       - name: Lint
         run: cargo fmt --check
       - name: Test
