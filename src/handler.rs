@@ -8,9 +8,16 @@ use ethers::{
     types::Log,
 };
 use eyre::{eyre, WrapErr};
+use serde::Deserialize;
 use std::sync::Arc;
 
-pub async fn handle_log(log: Log, provider: Arc<Provider<Ws>>) -> eyre::Result<String> {
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct IPFSPinResponse {
+    pins: Vec<String>,
+}
+
+pub async fn cid_from_log(log: Log, provider: Arc<Provider<Ws>>) -> eyre::Result<String> {
     let raw_log = RawLog {
         topics: log.topics,
         data: log.data.to_vec(),
@@ -39,7 +46,35 @@ pub async fn handle_log(log: Log, provider: Arc<Provider<Ws>>) -> eyre::Result<S
     }
     .wrap_err("an unexpected event was passed, bailing")?;
 
-    // TODO: pin cid
-
     Ok(cid)
+}
+
+pub async fn pin_cids(
+    cids: Vec<String>,
+    ipfs_api_client: surf::Client,
+) -> eyre::Result<Vec<String>> {
+    if cids.len() == 0 {
+        return Ok(vec![]);
+    }
+
+    let query = cids
+        .iter()
+        .map(|cid| format!("arg={cid}"))
+        .collect::<Vec<String>>()
+        .join("&");
+    let IPFSPinResponse { pins } = match ipfs_api_client
+        .post(format!("/api/v0/pin/add?{query}"))
+        .recv_json()
+        .await
+    {
+        Err(err) => {
+            return Err(eyre!(format!(
+                "could not perform pin request: {}",
+                err.to_string()
+            )))
+        }
+        Ok(builder) => builder,
+    };
+
+    Ok(pins)
 }

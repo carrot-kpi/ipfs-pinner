@@ -14,7 +14,7 @@ use crate::{
             AddTemplateFilter, UpdateTemplateSpecificationFilter, UpgradeTemplateFilter,
         },
     },
-    handler::handle_log,
+    handler::{cid_from_log, pin_cids},
 };
 
 // blocks that are scanned per request
@@ -26,6 +26,7 @@ pub async fn scan_past_blocks(
     oracles_manager_info: &ContractInfo,
     until_block: u32,
     provider: Arc<Provider<Ws>>,
+    ipfs_api_client: surf::Client,
 ) {
     let mut from_block = factory_info.deployment_block;
     let full_range = until_block - from_block;
@@ -62,20 +63,31 @@ pub async fn scan_past_blocks(
                 continue;
             }
         };
-        let mut pinned_cids = vec![];
+        let mut cids = vec![];
         for log in logs.into_iter() {
-            match handle_log(log, provider.clone()).await {
-                Ok(pinned_cid) => pinned_cids.push(pinned_cid),
-                Err(error) => tracing::error!("{}", error),
-            }
+            cids.push(match cid_from_log(log, provider.clone()).await {
+                Ok(cid) => cid,
+                Err(error) => {
+                    tracing::error!("{}", error);
+                    continue;
+                }
+            });
         }
-        tracing::info!(
-            "{} -> {} - {} cids pinned - {}%",
-            from_block,
-            to_block,
-            pinned_cids.len(),
-            ((to_block as f32 - factory_info.deployment_block as f32) / full_range as f32) * 100f32
-        );
+
+        match pin_cids(cids, ipfs_api_client.clone()).await {
+            Ok(pinned_cids) => {
+                tracing::info!(
+                    "{} -> {} - {} pins - scanned {}% of past blocks",
+                    from_block,
+                    to_block,
+                    pinned_cids.len(),
+                    ((to_block as f32 - factory_info.deployment_block as f32) / full_range as f32)
+                        * 100f32
+                );
+            }
+            Err(error) => tracing::error!("{}", error),
+        }
+
         if to_block == until_block {
             break;
         }

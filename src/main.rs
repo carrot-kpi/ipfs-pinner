@@ -17,8 +17,9 @@ use ethers::{
     types::Filter,
 };
 use eyre::{eyre, WrapErr};
-use handler::handle_log;
+use handler::{cid_from_log, pin_cids};
 use std::{env, sync::Arc};
+use surf::{Client, Config, Url};
 
 #[cfg(feature = "dotenv")]
 use dotenv::dotenv;
@@ -39,8 +40,17 @@ async fn main() -> eyre::Result<()> {
     #[cfg(feature = "dotenv")]
     load_env();
 
+    // initialize tracing
+    init_subscriber(get_subscriber("info".into()));
+
     let ws_rpc_endpoint = env::var("WS_RPC_ENDPOINT").wrap_err("no websocket rpc endpoint")?;
     let ipfs_api_endpoint = env::var("IPFS_API_ENDPOINT").wrap_err("no ipfs api endpoint")?;
+    let ipfs_pin_api_endpoint = Url::parse(ipfs_api_endpoint.as_str())
+        .wrap_err("invalid url format for ipfs api endpoint")?;
+    let ipfs_api_client: Client = Config::new()
+        .set_base_url(ipfs_pin_api_endpoint)
+        .try_into()
+        .wrap_err("could not build http client")?;
 
     let provider = Arc::new(
         Provider::<Ws>::connect(ws_rpc_endpoint)
@@ -71,8 +81,6 @@ async fn main() -> eyre::Result<()> {
         .get(&supported_chain)
         .ok_or_else(|| eyre!("unsupported chain id"))?;
 
-    // initialize tracing
-    init_subscriber(get_subscriber("info".into()));
     tracing::info!("pinning by listening on chain id {}", chain_id);
 
     tokio::spawn(scanner::scan_past_blocks(
@@ -81,6 +89,7 @@ async fn main() -> eyre::Result<()> {
         oracles_manager_info,
         block_number.as_u32(),
         provider.clone(),
+        ipfs_api_client.clone(),
     ));
 
     let filter = Filter::new()
@@ -101,12 +110,18 @@ async fn main() -> eyre::Result<()> {
         .wrap_err("could not watch for logs")?;
     loop {
         if let Some(log) = stream.next().await {
-            tracing::info!("ASDASDASD");
             let block_number = log.block_number;
-            match handle_log(log, provider.clone()).await {
-                Ok(pinned_cid) => {
-                    tracing::info!("{} - pinned cid: {}", block_number.unwrap(), pinned_cid);
-                }
+            match cid_from_log(log, provider.clone()).await {
+                Ok(cid) => match pin_cids(vec![cid], ipfs_api_client.clone()).await {
+                    Ok(pinned_cids) => {
+                        tracing::info!(
+                            "block {} - pinned  {} cids",
+                            block_number.unwrap(),
+                            pinned_cids.len()
+                        )
+                    }
+                    Err(error) => tracing::error!("{}", error),
+                },
                 Err(error) => tracing::error!("{}", error),
             }
         }
