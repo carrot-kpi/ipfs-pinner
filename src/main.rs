@@ -52,6 +52,9 @@ async fn main() -> eyre::Result<()> {
         .try_into()
         .wrap_err("could not build http client")?;
 
+    tracing::info!("ws rpc endpoint: {ws_rpc_endpoint}");
+    tracing::info!("ipfs api endpoint: {ipfs_api_endpoint}");
+
     let provider = Arc::new(
         Provider::<Ws>::connect(ws_rpc_endpoint)
             .await
