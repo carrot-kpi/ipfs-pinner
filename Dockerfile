@@ -10,6 +10,8 @@ COPY build.rs build.rs
 RUN cargo build --release --offline
 
 FROM debian:bullseye-slim AS runner
+RUN apt-get -y update
+RUN apt-get -y install curl
 COPY --from=base /ipfs-pinner/target/release/ipfs-pinner /ipfs-pinner
 
 ENV IPFS_API_ENDPOINT=

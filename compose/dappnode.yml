@@ -1,9 +1,9 @@
-# file mainly geared towards the dappnode package
+# compose to build the dappnode package
 
 version: "3.9"
 services:
   carrot-ipfs-pinner.public.dappnode.eth:
-    build: .
+    build: ../
     image: "carrot-ipfs-pinner.public.dappnode.eth:0.1.0"
     restart: unless-stopped
     environment:

@@ -1,0 +1,23 @@
+# compose to build the standalone package
+
+version: "3.9"
+services:
+  ipfs:
+    image: ipfs/kubo:v0.18.0-rc2
+    restart: unless-stopped
+    ports:
+      - 4001:4001
+      - 5001:5001
+      - 8080:8080
+    environment:
+      - IPFS_PROFILE=server
+  pinner:
+    image: carrot-kpi/ipfs-pinner
+    depends_on:
+      ipfs:
+        condition: service_healthy
+    build: ../
+    restart: unless-stopped
+    environment:
+      - IPFS_API_ENDPOINT=$IPFS_API_ENDPOINT
+      - WS_RPC_ENDPOINT=$WS_RPC_ENDPOINT
