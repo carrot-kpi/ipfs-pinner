@@ -5,6 +5,8 @@ use lazy_static::lazy_static;
 
 use crate::utils::get_address_from_str;
 
+pub const HTTP_REQUEST_TIMEOUT: u64 = 5_000;
+
 #[derive(Hash, Eq, PartialEq)]
 pub enum SupportedChainId {
     Sepolia = 11155111,

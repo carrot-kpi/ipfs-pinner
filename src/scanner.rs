@@ -14,7 +14,8 @@ use crate::{
             AddTemplateFilter, UpdateTemplateSpecificationFilter, UpgradeTemplateFilter,
         },
     },
-    handler::{cid_from_log, pin_cids},
+    handler::cid_from_log,
+    ipfs::pin_cids_with_retry_non_blocking,
 };
 
 // blocks that are scanned per request
@@ -74,19 +75,12 @@ pub async fn scan_past_blocks(
             });
         }
 
-        match pin_cids(cids, ipfs_api_client.clone()).await {
-            Ok(pinned_cids) => {
-                tracing::info!(
-                    "{} -> {} - {} pins - scanned {}% of past blocks",
-                    from_block,
-                    to_block,
-                    pinned_cids.len(),
-                    ((to_block as f32 - factory_info.deployment_block as f32) / full_range as f32)
-                        * 100f32
-                );
-            }
-            Err(error) => tracing::error!("{}", error),
-        }
+        tracing::info!(
+            "{from_block} -> {to_block} - {} pins detected - scanned {}% of past blocks",
+            cids.len(),
+            ((to_block as f32 - factory_info.deployment_block as f32) / full_range as f32) * 100f32
+        );
+        pin_cids_with_retry_non_blocking(cids, ipfs_api_client.clone());
 
         if to_block == until_block {
             break;
