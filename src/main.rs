@@ -59,11 +59,11 @@ async fn main() -> eyre::Result<()> {
         .try_into()
         .wrap_err("could not build http client")?;
 
-    tracing::info!("ws rpc endpoint: {ws_rpc_endpoint}");
+    tracing::info!("ws rpc endpoint: {}", ws_rpc_endpoint.clone());
     tracing::info!("ipfs api endpoint: {ipfs_api_endpoint}");
 
     let provider = Arc::new(
-        Provider::<Ws>::connect(ws_rpc_endpoint)
+        Provider::<Ws>::connect(ws_rpc_endpoint.clone())
             .await
             .wrap_err("could not get ws provider")?,
     );
@@ -114,14 +114,22 @@ async fn main() -> eyre::Result<()> {
             UpdateTemplateSpecificationFilter::abi_signature().into_owned(),
             UpgradeTemplateFilter::abi_signature().into_owned(),
         ]);
-    let mut stream = provider
-        .subscribe_logs(&filter)
-        .await
-        .wrap_err("could not watch for logs")?;
     loop {
+        let stream_provider = Arc::new(Provider::<Ws>::connect(ws_rpc_endpoint.clone()).await?);
+        let mut stream = match stream_provider
+            .subscribe_logs(&filter)
+            .await
+            .wrap_err("could not watch for logs")
+        {
+            Ok(stream) => stream,
+            Err(error) => {
+                tracing::error!("could not get ws provider: {}", error);
+                continue;
+            }
+        };
         if let Some(log) = stream.next().await {
             let block_number = log.block_number.unwrap();
-            match cid_from_log(log, provider.clone()).await {
+            match cid_from_log(log, stream_provider.clone()).await {
                 Ok(cid) => {
                     tracing::info!("block {block_number} - detected cid {cid}, pinning");
                     pin_cids_with_retry_non_blocking(vec![cid], ipfs_api_client.clone());
