@@ -51,10 +51,10 @@ lazy_static! {
             SupportedChainId::Goerli,
             ContractInfo {
                 address: get_address_from_str(
-                    "0x59429Bcc86FF13f9B66Af412Ff62dD2c9eF8e607",
+                    "0xF451feb55eeA54EeF90AcB301212b80E03d82819",
                     Some("could not get goerli factory address"),
                 ),
-                deployment_block: 7_669_575,
+                deployment_block: 8_467_102,
             },
         );
 
@@ -77,10 +77,10 @@ lazy_static! {
             SupportedChainId::Goerli,
             ContractInfo {
                 address: get_address_from_str(
-                    "0x9bED1f20E296c186e287Bf3e443581e9F252aA75",
+                    "0xAcAFe7928cDd2E02bd508a4827b62649726f9460",
                     Some("could not get goerli kpi tokens manager address"),
                 ),
-                deployment_block: 7_669_575,
+                deployment_block: 8_467_103,
             },
         );
 
@@ -103,10 +103,10 @@ lazy_static! {
             SupportedChainId::Goerli,
             ContractInfo {
                 address: get_address_from_str(
-                    "0x839903e7829635dB2ba5E3F6355FD341F9Eec436",
+                    "0x35030D4680C339Dd5a043C23f99Ee45ce66198CA",
                     Some("could not get goerli oracles manager address"),
                 ),
-                deployment_block: 7_669_575,
+                deployment_block: 8_467_104,
             },
         );
 
