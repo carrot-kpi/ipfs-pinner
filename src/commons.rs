@@ -41,10 +41,10 @@ lazy_static! {
             SupportedChainId::Sepolia,
             ContractInfo {
                 address: get_address_from_str(
-                    "0x8d98758EfF88Dc944035B0618a8412C400E71C72",
+                    "0x32E0Cea8167B0E5b64196D10352A486Ca4BcedcD",
                     Some("could not get sepolia factory address"),
                 ),
-                deployment_block: 2_866_917,
+                deployment_block: 2_966_080,
             },
         );
         factory_info.insert(
@@ -67,10 +67,10 @@ lazy_static! {
             SupportedChainId::Sepolia,
             ContractInfo {
                 address: get_address_from_str(
-                    "0x2043D9aa54e333c52dB22a8AFbFCbdcE35958f42",
+                    "0x766faa004398d68Ef7f64926525E7ad2933A0f87",
                     Some("could not get sepolia kpi tokens manager address"),
                 ),
-                deployment_block: 2_866_918,
+                deployment_block: 2_966_081,
             },
         );
         kpi_tokens_manager_info.insert(
@@ -93,10 +93,10 @@ lazy_static! {
             SupportedChainId::Sepolia,
             ContractInfo {
                 address: get_address_from_str(
-                    "0x22d8655b405F6a8D6Bb7c5838AaF187a32158B07",
+                    "0xdFFdC76D71971B4c55de059b00F38dDe3d7b49cB",
                     Some("could not get sepolia oracles manager address"),
                 ),
-                deployment_block: 2_866_919,
+                deployment_block: 2_966_082,
             },
         );
         oracles_manager_info.insert(
