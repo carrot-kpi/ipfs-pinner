@@ -21,6 +21,7 @@ impl TryFrom<u32> for SupportedChainId {
         match value {
             11155111 => Ok(SupportedChainId::Sepolia),
             5 => Ok(SupportedChainId::Goerli),
+            100 => Ok(SupportedChainId::Gnosis),
             _ => Err(eyre::eyre!(format!(
                 "cannot convert {} to supported chain id",
                 value
