@@ -26,7 +26,7 @@ These are the required envs:
 
 - `WS_RPC_ENDPOINT`: as the name says, a websocket RPC endpoint to a chain that
   is supported by Carrot. The currently supported chains at the time of writing
-  are _Sepolia_ and _Goerli_, but the daemon performs a chain id check before
+  are _Sepolia_ and _Gnosis_, but the daemon performs a chain id check before
   starting up, so you can be sure you're not pinning CIDs on an unsupported
   chain.
 - `IPFS_API_ENDPOINT`: an endpoint to an IPFS API where the CIDs indexed from

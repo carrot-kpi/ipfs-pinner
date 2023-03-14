@@ -10,7 +10,6 @@ pub const HTTP_REQUEST_TIMEOUT: u64 = 5_000;
 #[derive(Hash, Eq, PartialEq)]
 pub enum SupportedChainId {
     Sepolia = 11155111,
-    Goerli = 5,
     Gnosis = 100,
 }
 
@@ -20,7 +19,6 @@ impl TryFrom<u32> for SupportedChainId {
     fn try_from(value: u32) -> Result<Self, Self::Error> {
         match value {
             11155111 => Ok(SupportedChainId::Sepolia),
-            5 => Ok(SupportedChainId::Goerli),
             100 => Ok(SupportedChainId::Gnosis),
             _ => Err(eyre::eyre!(format!(
                 "cannot convert {} to supported chain id",
@@ -43,30 +41,20 @@ lazy_static! {
             SupportedChainId::Sepolia,
             ContractInfo {
                 address: get_address_from_str(
-                    "0x32E0Cea8167B0E5b64196D10352A486Ca4BcedcD",
+                    "0x711524b033FBB213CA71e3d4e09b4792A2299FEF",
                     Some("could not get sepolia factory address"),
                 ),
-                deployment_block: 2_966_080,
-            },
-        );
-        factory_info.insert(
-            SupportedChainId::Goerli,
-            ContractInfo {
-                address: get_address_from_str(
-                    "0x9fa71dF5AEa30B488839984EDC8efe57DBc3e8C7",
-                    Some("could not get goerli factory address"),
-                ),
-                deployment_block: 8_470_313,
+                deployment_block: 3_090_941,
             },
         );
         factory_info.insert(
             SupportedChainId::Gnosis,
             ContractInfo {
                 address: get_address_from_str(
-                    "0x0D92C8a527C8b1959Eb2112466148d262685b866",
+                    "0x8F140C6473ab59adCe2a294EdE8d6aB485CfCb8c",
                     Some("could not get gnosis factory address"),
                 ),
-                deployment_block: 26_938_324,
+                deployment_block: 26_944_572,
             },
         );
 
@@ -79,30 +67,20 @@ lazy_static! {
             SupportedChainId::Sepolia,
             ContractInfo {
                 address: get_address_from_str(
-                    "0x766faa004398d68Ef7f64926525E7ad2933A0f87",
+                    "0x6e787295f8FC487776DE28A4f8a7a21fBd341069",
                     Some("could not get sepolia kpi tokens manager address"),
                 ),
-                deployment_block: 2_966_081,
-            },
-        );
-        kpi_tokens_manager_info.insert(
-            SupportedChainId::Goerli,
-            ContractInfo {
-                address: get_address_from_str(
-                    "0xB7B626f643AeDCCD39112A30E4A95c16bA3d05C7",
-                    Some("could not get goerli kpi tokens manager address"),
-                ),
-                deployment_block: 8_470_315,
+                deployment_block: 3_090_942,
             },
         );
         kpi_tokens_manager_info.insert(
             SupportedChainId::Gnosis,
             ContractInfo {
                 address: get_address_from_str(
-                    "0xC29d8922baA9618D63B757Ec2E266c2C9402E2A8",
+                    "0x613e4da8b515D11908b1024189564674CA376615",
                     Some("could not get gnosis kpi tokens manager address"),
                 ),
-                deployment_block: 26_938_327,
+                deployment_block: 26_944_574,
             },
         );
 
@@ -115,30 +93,20 @@ lazy_static! {
             SupportedChainId::Sepolia,
             ContractInfo {
                 address: get_address_from_str(
-                    "0xdFFdC76D71971B4c55de059b00F38dDe3d7b49cB",
+                    "0xB65Bd5941e8bF11d7F0eF098BFd08CDD30841797",
                     Some("could not get sepolia oracles manager address"),
                 ),
-                deployment_block: 2_966_082,
-            },
-        );
-        oracles_manager_info.insert(
-            SupportedChainId::Goerli,
-            ContractInfo {
-                address: get_address_from_str(
-                    "0xC3afEab48E0A7f2C3809f8Dd9674E526B11754cd",
-                    Some("could not get goerli oracles manager address"),
-                ),
-                deployment_block: 8_470_317,
+                deployment_block: 3_090_943,
             },
         );
         oracles_manager_info.insert(
             SupportedChainId::Gnosis,
             ContractInfo {
                 address: get_address_from_str(
-                    "0x44445F80e99C45b3ca8a6c208a993B31F342b01e",
+                    "0x61FBb8D6Eb96482a89B6b3aE7af4c391f8A86cB3",
                     Some("could not get gnosis oracles manager address"),
                 ),
-                deployment_block: 26_938_329,
+                deployment_block: 26_944_575,
             },
         );
 
