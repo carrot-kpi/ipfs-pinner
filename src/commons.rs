@@ -11,6 +11,7 @@ pub const HTTP_REQUEST_TIMEOUT: u64 = 5_000;
 pub enum SupportedChainId {
     Sepolia = 11155111,
     Goerli = 5,
+    Gnosis = 100,
 }
 
 impl TryFrom<u32> for SupportedChainId {
@@ -57,6 +58,16 @@ lazy_static! {
                 deployment_block: 8_470_313,
             },
         );
+        factory_info.insert(
+            SupportedChainId::Gnosis,
+            ContractInfo {
+                address: get_address_from_str(
+                    "0x0D92C8a527C8b1959Eb2112466148d262685b866",
+                    Some("could not get gnosis factory address"),
+                ),
+                deployment_block: 26_938_324,
+            },
+        );
 
         factory_info
     };
@@ -83,6 +94,16 @@ lazy_static! {
                 deployment_block: 8_470_315,
             },
         );
+        kpi_tokens_manager_info.insert(
+            SupportedChainId::Gnosis,
+            ContractInfo {
+                address: get_address_from_str(
+                    "0xC29d8922baA9618D63B757Ec2E266c2C9402E2A8",
+                    Some("could not get gnosis kpi tokens manager address"),
+                ),
+                deployment_block: 26_938_327,
+            },
+        );
 
         kpi_tokens_manager_info
     };
@@ -107,6 +128,16 @@ lazy_static! {
                     Some("could not get goerli oracles manager address"),
                 ),
                 deployment_block: 8_470_317,
+            },
+        );
+        oracles_manager_info.insert(
+            SupportedChainId::Gnosis,
+            ContractInfo {
+                address: get_address_from_str(
+                    "0x44445F80e99C45b3ca8a6c208a993B31F342b01e",
+                    Some("could not get gnosis oracles manager address"),
+                ),
+                deployment_block: 26_938_329,
             },
         );
 
