@@ -25,6 +25,7 @@ pub fn pin_cids_with_retry_non_blocking(cids: Vec<String>, ipfs_api_client: surf
         match retry(
             ExponentialBackoffBuilder::new()
                 .with_initial_interval(Duration::from_millis(HTTP_REQUEST_TIMEOUT))
+                .with_max_elapsed_time(Some(Duration::from_secs(86_400)))
                 .build(),
             || async {
                 let IPFSPinResponse { pins } = ipfs_api_client
