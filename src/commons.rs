@@ -20,6 +20,7 @@ impl TryFrom<u32> for SupportedChainId {
     fn try_from(value: u32) -> Result<Self, Self::Error> {
         match value {
             11155111 => Ok(SupportedChainId::Sepolia),
+            421613 => Ok(SupportedChainId::ArbitrumGoerli),
             100 => Ok(SupportedChainId::Gnosis),
             _ => Err(eyre::eyre!(format!(
                 "cannot convert {} to supported chain id",
