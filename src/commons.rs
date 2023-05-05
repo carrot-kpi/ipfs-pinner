@@ -10,6 +10,7 @@ pub const HTTP_REQUEST_TIMEOUT: u64 = 5_000;
 #[derive(Hash, Eq, PartialEq)]
 pub enum SupportedChainId {
     Sepolia = 11155111,
+    ArbitrumGoerli = 421613,
     Gnosis = 100,
 }
 
@@ -48,6 +49,16 @@ lazy_static! {
             },
         );
         factory_info.insert(
+            SupportedChainId::ArbitrumGoerli,
+            ContractInfo {
+                address: get_address_from_str(
+                    "0xB6044f769f519a634A5150645484b18d0C031ae8",
+                    Some("could not get arbitrum goerli factory address"),
+                ),
+                deployment_block: 18_916_887,
+            },
+        );
+        factory_info.insert(
             SupportedChainId::Gnosis,
             ContractInfo {
                 address: get_address_from_str(
@@ -74,6 +85,16 @@ lazy_static! {
             },
         );
         kpi_tokens_manager_info.insert(
+            SupportedChainId::ArbitrumGoerli,
+            ContractInfo {
+                address: get_address_from_str(
+                    "0xe37AA274d1bb3815b63cd13064dE443423F74316",
+                    Some("could not get arbitrum goerli kpi tokens manager address"),
+                ),
+                deployment_block: 18_916_889,
+            },
+        );
+        kpi_tokens_manager_info.insert(
             SupportedChainId::Gnosis,
             ContractInfo {
                 address: get_address_from_str(
@@ -97,6 +118,16 @@ lazy_static! {
                     Some("could not get sepolia oracles manager address"),
                 ),
                 deployment_block: 3_090_943,
+            },
+        );
+        oracles_manager_info.insert(
+            SupportedChainId::ArbitrumGoerli,
+            ContractInfo {
+                address: get_address_from_str(
+                    "0xEc0B101CDC03ae65F78cF5477F2b9e0FaB9f2b28",
+                    Some("could not get arbitrum goerli oracles manager address"),
+                ),
+                deployment_block: 18_916_898,
             },
         );
         oracles_manager_info.insert(
