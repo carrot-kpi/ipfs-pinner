@@ -55,7 +55,7 @@ pub async fn scan_past_blocks(
         let logs = match provider.get_logs(&filter).await {
             Ok(logs) => logs,
             Err(error) => {
-                tracing::warn!(
+                tracing::error!(
                     "error fetching logs from block {} to {}: {}",
                     from_block,
                     to_block,

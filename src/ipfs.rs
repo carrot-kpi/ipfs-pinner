@@ -38,7 +38,7 @@ pub fn pin_cids_with_retry_non_blocking(cids: Vec<String>, ipfs_api_client: surf
         .await
         {
             Ok(pins) => tracing::info!("pinned cids: {}", pins.join(",")),
-            Err(error) => tracing::warn!("could not pin cids: {} - {error}", cids.join(",")),
+            Err(error) => tracing::error!("could not pin cids: {} - {error}", cids.join(",")),
         }
     });
 }
