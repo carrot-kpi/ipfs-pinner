@@ -12,7 +12,11 @@
         "release": "dappnodesk publish"
     },
     "devDependencies": {
+        "@commitlint/cli": "^17.6.6",
+        "@commitlint/config-conventional": "^17.6.6",
         "@dappnode/dappnodesdk": "^0.2.69",
+        "husky": "^8.0.3",
+        "prettier": "^3.0.0",
         "rimraf": "^3.0.2"
     }
 }
