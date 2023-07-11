@@ -5,7 +5,7 @@ use ethers::prelude::MultiAbigen;
 
 const GENERATED_CONTRACTS_PATH: &str = "./src/contracts";
 
-fn main() -> eyre::Result<()> {
+fn main() -> anyhow::Result<()> {
     println!("cargo:rerun-if-changed=./abis");
     println!("cargo:rerun-if-changed=./src/contracts");
 

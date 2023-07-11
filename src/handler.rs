@@ -1,16 +1,16 @@
 use super::contracts::{
     factory::FactoryEvents, kpi_token::KPIToken, templates_manager::TemplatesManagerEvents,
 };
+use anyhow::{anyhow, Context};
 use ethers::{
     abi::RawLog,
     contract::EthLogDecode,
     providers::{Provider, Ws},
     types::Log,
 };
-use eyre::{eyre, WrapErr};
 use std::sync::Arc;
 
-pub async fn cid_from_log(log: Log, provider: Arc<Provider<Ws>>) -> eyre::Result<String> {
+pub async fn cid_from_log(log: Log, provider: Arc<Provider<Ws>>) -> anyhow::Result<String> {
     let raw_log = RawLog {
         topics: log.topics,
         data: log.data.to_vec(),
@@ -18,7 +18,7 @@ pub async fn cid_from_log(log: Log, provider: Arc<Provider<Ws>>) -> eyre::Result
     let cid_from_factory_event = match FactoryEvents::decode_log(&raw_log) {
         Ok(FactoryEvents::CreateTokenFilter(data)) => {
             let token = KPIToken::new(data.token, provider.clone());
-            let description = token.description().call().await.wrap_err(format!(
+            let description = token.description().call().await.context(format!(
                 "could not get description cid for token {}",
                 data.token
             ))?;
@@ -34,10 +34,10 @@ pub async fn cid_from_log(log: Log, provider: Arc<Provider<Ws>>) -> eyre::Result
                 Ok(data.new_specification)
             }
             Ok(TemplatesManagerEvents::UpgradeTemplateFilter(data)) => Ok(data.new_specification),
-            _ => Err(eyre!("could not decode event")),
+            _ => Err(anyhow!("could not decode event")),
         },
     }
-    .wrap_err("an unexpected event was passed, bailing")?;
+    .context("an unexpected event was passed, bailing")?;
 
     Ok(cid)
 }

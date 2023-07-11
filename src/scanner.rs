@@ -1,11 +1,11 @@
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
+use anyhow::Context;
 use ethers::{
     contract::EthEvent,
     providers::{Middleware, Provider, StreamExt, Ws},
     types::Filter,
 };
-use eyre::WrapErr;
 use tokio::task::JoinSet;
 use tracing_futures::Instrument;
 
@@ -21,28 +21,31 @@ use crate::{
     ipfs::pin_cids_with_retry_non_blocking,
 };
 
-// blocks that are scanned per request
-const CHUNK_SIZE: u32 = 10_000;
+// default blocks that are scanned per request
+const DEFAULT_CHUNK_SIZE: u32 = 10_000;
 
 pub async fn scan_blocks(
     chain_id: u32,
     chain_config: Arc<ChainConfig>,
     block_number: u32,
     provider: Arc<Provider<Ws>>,
-    ipfs_api_client: Arc<surf::Client>,
-) -> eyre::Result<()> {
+    ipfs_api_endpoint: Arc<reqwest::Url>,
+    web3_storage_api_key: Arc<Option<String>>,
+) -> anyhow::Result<()> {
     let past_indexing_future = scan_past_blocks(
         chain_config.clone(),
         block_number,
         provider.clone(),
-        ipfs_api_client.clone(),
+        ipfs_api_endpoint.clone(),
+        web3_storage_api_key.clone(),
     )
     .instrument(tracing::error_span!("past-indexer", chain_id));
 
     let present_indexing_future = scan_future_blocks(
         chain_config.clone(),
         provider.clone(),
-        ipfs_api_client.clone(),
+        ipfs_api_endpoint.clone(),
+        web3_storage_api_key.clone(),
     )
     .instrument(tracing::error_span!("present-indexer", chain_id));
 
@@ -52,7 +55,7 @@ pub async fn scan_blocks(
 
     // wait forever unless some task stops with an error
     while let Some(res) = join_set.join_next().await {
-        res.wrap_err("task unexpectedly stopped")?;
+        res.context("task unexpectedly stopped")?;
     }
 
     Ok(())
@@ -62,7 +65,8 @@ async fn scan_past_blocks(
     chain_config: Arc<ChainConfig>,
     until_block: u32,
     provider: Arc<Provider<Ws>>,
-    ipfs_api_client: Arc<surf::Client>,
+    ipfs_api_endpoint: Arc<reqwest::Url>,
+    web3_storage_api_key: Arc<Option<String>>,
 ) {
     let factory_config = &chain_config.factory;
     let kpi_tokens_manager_config = &chain_config.kpi_tokens_manager;
@@ -70,14 +74,19 @@ async fn scan_past_blocks(
 
     let mut from_block = factory_config.deployment_block;
     let full_range = until_block - from_block;
+    let chunk_size = chain_config.logs_blocks_range.unwrap_or(DEFAULT_CHUNK_SIZE);
 
-    tracing::info!("pinning from {} past blocks", until_block - from_block);
+    tracing::info!(
+        "pinning from {} past blocks, analyzing {} blocks at a time",
+        until_block - from_block,
+        chunk_size
+    );
 
     loop {
-        let to_block = if from_block + CHUNK_SIZE > until_block {
+        let to_block = if from_block + chunk_size > until_block {
             until_block
         } else {
-            from_block + CHUNK_SIZE
+            from_block + chunk_size
         };
 
         let filter = Filter::new()
@@ -108,9 +117,9 @@ async fn scan_past_blocks(
             }
         };
 
-        let mut cids = vec![];
+        let mut cids = HashSet::new();
         for log in logs.into_iter() {
-            cids.push(match cid_from_log(log, provider.clone()).await {
+            cids.insert(match cid_from_log(log, provider.clone()).await {
                 Ok(cid) => cid,
                 Err(error) => {
                     tracing::error!("{}", error);
@@ -120,12 +129,18 @@ async fn scan_past_blocks(
         }
 
         tracing::info!(
-            "{from_block} -> {to_block} - {} pins detected - scanned {}% of past blocks",
+            "{} -> {} - {} pins detected - scanned {}% of past blocks",
+            from_block,
+            to_block,
             cids.len(),
             ((to_block as f32 - factory_config.deployment_block as f32) / full_range as f32)
                 * 100f32
         );
-        pin_cids_with_retry_non_blocking(cids, ipfs_api_client.clone(), Arc::new(None));
+        pin_cids_with_retry_non_blocking(
+            cids,
+            ipfs_api_endpoint.clone(),
+            web3_storage_api_key.clone(),
+        );
 
         if to_block == until_block {
             break;
@@ -137,7 +152,8 @@ async fn scan_past_blocks(
 async fn scan_future_blocks(
     chain_config: Arc<ChainConfig>,
     provider: Arc<Provider<Ws>>,
-    ipfs_api_client: Arc<surf::Client>,
+    ipfs_api_endpoint: Arc<reqwest::Url>,
+    web3_storage_api_key: Arc<Option<String>>,
 ) {
     tracing::info!("pinning from present blocks");
 
@@ -155,10 +171,12 @@ async fn scan_future_blocks(
         ]);
 
     loop {
+        tracing::info!("watching logs");
+
         let mut stream = match provider
             .subscribe_logs(&filter)
             .await
-            .wrap_err("could not watch for logs")
+            .context("could not watch for logs")
         {
             Ok(stream) => stream,
             Err(error) => {
@@ -171,14 +189,16 @@ async fn scan_future_blocks(
             let block_number = log.block_number.unwrap();
             match cid_from_log(log, provider.clone()).await {
                 Ok(cid) => {
-                    tracing::info!("block {block_number} - detected cid {cid}, pinning");
+                    tracing::info!("block {} - detected cid {}, pinning", block_number, cid);
+                    let mut cids = HashSet::new();
+                    cids.insert(cid);
                     pin_cids_with_retry_non_blocking(
-                        vec![cid],
-                        ipfs_api_client.clone(),
-                        Arc::new(None),
+                        cids,
+                        ipfs_api_endpoint.clone(),
+                        web3_storage_api_key.clone(),
                     );
                 }
-                Err(error) => tracing::error!("could not extract cid from log - {error}"),
+                Err(error) => tracing::error!("could not extract cid from log - {}", error),
             }
         }
     }
