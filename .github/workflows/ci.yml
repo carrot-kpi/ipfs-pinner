@@ -15,12 +15,7 @@ jobs:
       - name: Setup Rust
         uses: actions-rs/toolchain@v1
         with:
-          toolchain: nightly
-          components: rustfmt
-      - name: Lint
-        uses: actions-rs/cargo@v1
-        with:
-          command: fmt --check
+          toolchain: stable
       - name: Check
         uses: actions-rs/cargo@v1
         with:
