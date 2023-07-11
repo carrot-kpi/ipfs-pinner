@@ -20,7 +20,7 @@ fn main() -> eyre::Result<()> {
     MultiAbigen::from_json_files("./abis")
         .expect("nope")
         .build()
-        .expect("yes")
+        .expect("nope")
         .write_to_module(GENERATED_CONTRACTS_PATH, false)
         .expect("could not write to module");
 
