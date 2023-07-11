@@ -14,7 +14,10 @@ RUN apt-get -y update
 RUN apt-get -y install curl
 COPY --from=base /ipfs-pinner/target/release/ipfs-pinner /ipfs-pinner
 
-ENV IPFS_API_ENDPOINT=
-ENV WS_RPC_ENDPOINT=
+ARG CONFIG_PATH
+ENV CONFIG_PATH=$CONFIG_PATH
+
+ARG LOG_LEVEL
+ENV LOG_LEVEL=$LOG_LEVEL
 
 CMD ["/ipfs-pinner"]
