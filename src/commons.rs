@@ -1,7 +1,7 @@
 use std::{collections::HashMap, path::Path};
 
+use anyhow::Context;
 use ethers::types::Address;
-use eyre::WrapErr;
 use serde::{Deserialize, Serialize};
 
 pub const HTTP_REQUEST_TIMEOUT: u64 = 30_000;
@@ -15,6 +15,7 @@ pub struct ContractConfig {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ChainConfig {
     pub ws_rpc_endpoint: String,
+    pub logs_blocks_range: Option<u32>,
     pub factory: ContractConfig,
     pub kpi_tokens_manager: ContractConfig,
     pub oracles_manager: ContractConfig,
@@ -23,21 +24,22 @@ pub struct ChainConfig {
 #[derive(Default, Debug, Serialize, Deserialize)]
 pub struct Config {
     pub ipfs_api_endpoint: String,
+    pub web3_storage_api_key: Option<String>,
     pub chain_configs: HashMap<u32, ChainConfig>,
 }
 
-pub fn get_config(alt_path: Option<String>) -> eyre::Result<Config> {
+pub fn get_config(alt_path: Option<String>) -> anyhow::Result<Config> {
     let default_path = confy::get_configuration_file_path("", "carrot-ipfs-pinner")
-        .wrap_err("could not get default config path for platform")?
+        .context("could not get default config path for platform")?
         .to_string_lossy()
         .to_string();
     let raw_path = alt_path.unwrap_or(default_path);
     let path = Path::new(raw_path.as_str())
         .canonicalize()
-        .wrap_err(format!("could not canonicalize config path {raw_path}"))?
+        .context(format!("could not canonicalize config path {raw_path}"))?
         .to_string_lossy()
         .to_string();
 
-    tracing::info!("using path {path} to read config");
-    confy::load_path::<Config>(path).wrap_err("could not read contracts config")
+    tracing::info!("using path {} to read config", path);
+    confy::load_path::<Config>(path).context("could not read contracts config")
 }
