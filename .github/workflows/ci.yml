@@ -16,9 +16,17 @@ jobs:
         uses: actions-rs/toolchain@v1
         with:
           toolchain: nightly
-      - name: Build
-        run: cargo build
+          override: true
+          components: rustfmt
       - name: Lint
-        run: cargo fmt --check
+        uses: actions-rs/cargo@v1
+        with:
+          command: fmt --check
+      - name: Check
+        uses: actions-rs/cargo@v1
+        with:
+          command: check
       - name: Test
-        run: cargo test
+        uses: actions-rs/cargo@v1
+        with:
+          command: test
