@@ -38,7 +38,7 @@ async fn main() -> anyhow::Result<()> {
         );
 
         let provider = Arc::new(
-            Provider::<Ws>::connect(ws_rpc_endpoint)
+            Provider::<Ws>::connect_with_reconnects(ws_rpc_endpoint, usize::MAX)
                 .await
                 .context(format!("could not get ws provider for chain {chain_id}"))?,
         );
