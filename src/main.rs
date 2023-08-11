@@ -6,9 +6,9 @@ mod handler;
 mod ipfs;
 mod scanner;
 mod telemetry;
+mod utils;
 
-use anyhow::{anyhow, Context};
-use ethers::providers::{Middleware, Provider, Ws};
+use anyhow::Context;
 use tokio::task::JoinSet;
 
 // TODO: maybe directly add TheGraph's node as a peer
@@ -37,29 +37,9 @@ async fn main() -> anyhow::Result<()> {
             ws_rpc_endpoint
         );
 
-        let provider = Arc::new(
-            Provider::<Ws>::connect_with_reconnects(ws_rpc_endpoint, usize::MAX)
-                .await
-                .context(format!("could not get ws provider for chain {chain_id}"))?,
-        );
-
-        let chain_id_from_provider = provider.get_chainid().await.context(format!(
-            "could not get chain id from provider for chain {chain_id}"
-        ))?;
-
-        if chain_id != chain_id_from_provider.as_u32() {
-            return Err(anyhow!("chain id mismatch, provider gave {chain_id_from_provider} while {chain_id} was expected"));
-        }
-
-        let block_number = provider.get_block_number().await.context(format!(
-            "could not get current block number for chain {chain_id}"
-        ))?;
-
         join_set.spawn(scanner::scan_blocks(
             chain_id,
             Arc::new(chain_config),
-            block_number.as_u32(),
-            provider.clone(),
             ipfs_api_endpoint.clone(),
             web3_storage_api_key.clone(),
         ));
