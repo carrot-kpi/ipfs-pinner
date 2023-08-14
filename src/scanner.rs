@@ -3,7 +3,7 @@ use std::{collections::HashSet, sync::Arc};
 use anyhow::Context;
 use ethers::{
     contract::EthEvent,
-    providers::{Middleware, Provider, StreamExt, Ws},
+    providers::{Middleware, StreamExt},
     types::Filter,
 };
 use tokio::task::JoinSet;
@@ -19,6 +19,7 @@ use crate::{
     },
     handler::cid_from_log,
     ipfs::pin_cids_with_retry_non_blocking,
+    utils::get_ws_provider,
 };
 
 // default blocks that are scanned per request
@@ -27,23 +28,20 @@ const DEFAULT_CHUNK_SIZE: u32 = 10_000;
 pub async fn scan_blocks(
     chain_id: u32,
     chain_config: Arc<ChainConfig>,
-    block_number: u32,
-    provider: Arc<Provider<Ws>>,
     ipfs_api_endpoint: Arc<reqwest::Url>,
     web3_storage_api_key: Arc<Option<String>>,
 ) -> anyhow::Result<()> {
     let past_indexing_future = scan_past_blocks(
+        chain_id,
         chain_config.clone(),
-        block_number,
-        provider.clone(),
         ipfs_api_endpoint.clone(),
         web3_storage_api_key.clone(),
     )
     .instrument(tracing::error_span!("past-indexer", chain_id));
 
     let present_indexing_future = scan_future_blocks(
+        chain_id,
         chain_config.clone(),
-        provider.clone(),
         ipfs_api_endpoint.clone(),
         web3_storage_api_key.clone(),
     )
@@ -55,36 +53,45 @@ pub async fn scan_blocks(
 
     // wait forever unless some task stops with an error
     while let Some(res) = join_set.join_next().await {
-        res.context("task unexpectedly stopped")?;
+        let res2 = res.context("error while joining tasks")?;
+        res2.context("task unexpectedly stopped")?;
     }
 
     Ok(())
 }
 
 async fn scan_past_blocks(
+    chain_id: u32,
     chain_config: Arc<ChainConfig>,
-    until_block: u32,
-    provider: Arc<Provider<Ws>>,
     ipfs_api_endpoint: Arc<reqwest::Url>,
     web3_storage_api_key: Arc<Option<String>>,
-) {
+) -> anyhow::Result<()> {
+    let provider = get_ws_provider(chain_config.ws_rpc_endpoint.clone(), chain_id).await?;
+    let block_number = provider
+        .get_block_number()
+        .await
+        .context(format!(
+            "could not get current block number for chain {chain_id}"
+        ))?
+        .as_u32();
+
     let factory_config = &chain_config.factory;
     let kpi_tokens_manager_config = &chain_config.kpi_tokens_manager;
     let oracles_manager_config = &chain_config.oracles_manager;
 
     let mut from_block = factory_config.deployment_block;
-    let full_range = until_block - from_block;
+    let full_range = block_number - from_block;
     let chunk_size = chain_config.logs_blocks_range.unwrap_or(DEFAULT_CHUNK_SIZE);
 
     tracing::info!(
         "pinning from {} past blocks, analyzing {} blocks at a time",
-        until_block - from_block,
+        block_number - from_block,
         chunk_size
     );
 
     loop {
-        let to_block = if from_block + chunk_size > until_block {
-            until_block
+        let to_block = if from_block + chunk_size > block_number {
+            block_number
         } else {
             from_block + chunk_size
         };
@@ -142,19 +149,21 @@ async fn scan_past_blocks(
             web3_storage_api_key.clone(),
         );
 
-        if to_block == until_block {
+        if to_block == block_number {
             break;
         }
         from_block = to_block + 1;
     }
+
+    Ok(())
 }
 
 async fn scan_future_blocks(
+    chain_id: u32,
     chain_config: Arc<ChainConfig>,
-    provider: Arc<Provider<Ws>>,
     ipfs_api_endpoint: Arc<reqwest::Url>,
     web3_storage_api_key: Arc<Option<String>>,
-) {
+) -> anyhow::Result<()> {
     tracing::info!("pinning from present blocks");
 
     let filter = Filter::new()
@@ -173,6 +182,7 @@ async fn scan_future_blocks(
     loop {
         tracing::info!("watching logs");
 
+        let provider = get_ws_provider(chain_config.ws_rpc_endpoint.clone(), chain_id).await?;
         let mut stream = match provider
             .subscribe_logs(&filter)
             .await
