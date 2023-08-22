@@ -31,7 +31,7 @@ RPC endpoints for each supported chain and the IPFS API endpoint.
 A note on the IPFS API. For convenience the repo provides a Docker Compose
 configuration to quickly spin up a local Kubo (Go IPFS client) instance exposing
 the IPFS API at port 5001 of the host machine. If you decide to use the provided
-configuration, simply run `docker-compose up` to bootstrap the IPFS node
+configuration, simply run `docker compose up` to bootstrap the IPFS node
 locally. The IPFS API endpoint to be used provided you used this solution would
 be `http://127.0.0.1:5001`, which is the default value for
 `.config.example.yaml`.
