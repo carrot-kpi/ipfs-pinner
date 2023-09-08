@@ -1,4 +1,4 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{collections::HashSet, num::NonZeroU32, sync::Arc};
 
 use anyhow::Context;
 use ethers::{
@@ -6,6 +6,7 @@ use ethers::{
     providers::{Middleware, StreamExt},
     types::Filter,
 };
+use governor::{Quota, RateLimiter};
 use tokio::task::JoinSet;
 use tracing_futures::Instrument;
 
@@ -89,6 +90,8 @@ async fn scan_past_blocks(
         chunk_size
     );
 
+    let rate_limiter = RateLimiter::direct(Quota::per_second(NonZeroU32::new(1u32).unwrap()));
+
     loop {
         let to_block = if from_block + chunk_size > block_number {
             block_number
@@ -111,11 +114,14 @@ async fn scan_past_blocks(
             .from_block(from_block)
             .to_block(to_block);
 
+        // apply rate limiting
+        rate_limiter.until_ready().await;
+
         let logs = match provider.get_logs(&filter).await {
             Ok(logs) => logs,
             Err(error) => {
                 tracing::error!(
-                    "error fetching logs from block {} to {}: {}",
+                    "error fetching logs from block {} to {}: {:#}",
                     from_block,
                     to_block,
                     error
