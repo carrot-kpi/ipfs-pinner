@@ -303,9 +303,11 @@ async fn scan_future_blocks(
                 let database_connection = &mut db_connection_pool
                     .get()
                     .context("could not get new connection from pool")?;
-                if let Err(error) =
-                    Checkpoint::update(database_connection, chain_id, block_number.as_u32() as i64)
-                {
+                if let Err(error) = models::Checkpoint::update(
+                    database_connection,
+                    chain_id,
+                    block_number.as_u32() as i64,
+                ) {
                     tracing::error!("could not update snapshot block number - {:#}", error);
                 }
             }
