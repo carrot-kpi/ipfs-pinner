@@ -1,7 +1,8 @@
-use std::{env, sync::Arc};
+use std::{env, process::exit, sync::Arc};
 
 mod commons;
 mod contracts;
+mod db;
 mod handler;
 mod ipfs;
 mod scanner;
@@ -9,7 +10,14 @@ mod telemetry;
 mod utils;
 
 use anyhow::Context;
+use diesel::{
+    r2d2::{ConnectionManager, Pool},
+    PgConnection,
+};
+use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
 use tokio::task::JoinSet;
+
+pub const MIGRATIONS: EmbeddedMigrations = embed_migrations!("./migrations");
 
 // TODO: maybe directly add TheGraph's node as a peer
 #[tokio::main]
@@ -17,7 +25,37 @@ async fn main() -> anyhow::Result<()> {
     telemetry::init()?;
 
     let alt_config_path = env::var("CONFIG_PATH").ok();
-    let config = commons::get_config(alt_config_path)?;
+    let config = match commons::get_config(alt_config_path).context("could not read config") {
+        Ok(config) => config,
+        Err(error) => {
+            tracing::error!("{:#}", error);
+            exit(1);
+        }
+    };
+
+    let db_connection_manager =
+        ConnectionManager::<PgConnection>::new(&config.db_connection_string);
+    let db_connection_pool = match Pool::builder()
+        .build(db_connection_manager)
+        .context("could not build connection pool to the database")
+    {
+        Ok(db_connection_pool) => db_connection_pool,
+        Err(error) => {
+            tracing::error!("{:#}", error);
+            exit(1);
+        }
+    };
+    let mut db_connection = match db_connection_pool
+        .get()
+        .context("could not get connection to database to run migrations")
+    {
+        Ok(db_connection) => db_connection,
+        Err(error) => {
+            tracing::error!("{:#}", error);
+            exit(1);
+        }
+    };
+    db_connection.run_pending_migrations(MIGRATIONS).unwrap();
 
     let ipfs_api_endpoint = Arc::new(
         reqwest::Url::parse(config.ipfs_api_endpoint.as_str())
@@ -42,6 +80,7 @@ async fn main() -> anyhow::Result<()> {
             Arc::new(chain_config),
             ipfs_api_endpoint.clone(),
             web3_storage_api_key.clone(),
+            db_connection_pool.clone(),
         ));
     }
 
