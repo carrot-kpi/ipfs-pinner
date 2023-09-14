@@ -10,10 +10,6 @@ mod telemetry;
 mod utils;
 
 use anyhow::Context;
-use diesel::{
-    r2d2::{ConnectionManager, Pool},
-    PgConnection,
-};
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
 use tokio::task::JoinSet;
 
@@ -33,12 +29,8 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    let db_connection_manager =
-        ConnectionManager::<PgConnection>::new(&config.db_connection_string);
-    let db_connection_pool = match Pool::builder()
-        .build(db_connection_manager)
-        .context("could not build connection pool to the database")
-    {
+    tracing::info!("connecting to database");
+    let db_connection_pool = match db::connect(&config.db_connection_string) {
         Ok(db_connection_pool) => db_connection_pool,
         Err(error) => {
             tracing::error!("{:#}", error);
@@ -55,6 +47,8 @@ async fn main() -> anyhow::Result<()> {
             exit(1);
         }
     };
+
+    tracing::info!("running pending database migrations");
     db_connection.run_pending_migrations(MIGRATIONS).unwrap();
 
     let ipfs_api_endpoint = Arc::new(

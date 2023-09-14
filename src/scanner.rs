@@ -26,7 +26,7 @@ use crate::{
             AddTemplateFilter, UpdateTemplateSpecificationFilter, UpgradeTemplateFilter,
         },
     },
-    db::models::{self, Checkpoint},
+    db::models::{self},
     handler::cid_from_log,
     ipfs::pin_cids_with_retry_non_blocking,
     utils::get_ws_provider,
