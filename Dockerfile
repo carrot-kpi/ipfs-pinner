@@ -6,6 +6,7 @@ COPY Cargo.toml Cargo.toml
 RUN cargo fetch
 COPY src src
 COPY abis abis
+COPY migrations migrations
 COPY build.rs build.rs
 RUN cargo build --release --offline
 
