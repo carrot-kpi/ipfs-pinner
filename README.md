@@ -28,13 +28,22 @@ values that you want. By default, the data regarding contract addresses and
 deployment blocks should be correct, so you'd only need to change the websocket
 RPC endpoints for each supported chain and the IPFS API endpoint.
 
-A note on the IPFS API. For convenience the repo provides a Docker Compose
-configuration to quickly spin up a local Kubo (Go IPFS client) instance exposing
-the IPFS API at port 5001 of the host machine. If you decide to use the provided
-configuration, simply run `docker compose up` to bootstrap the IPFS node
-locally. The IPFS API endpoint to be used provided you used this solution would
-be `http://127.0.0.1:5001`, which is the default value for
-`.config.example.yaml`.
+> [!IMPORTANT]  
+> The program will automatically create the database as specified in the
+> Postgres connection string in the config (key `db_connection_string`), but it
+> will do so only if the specified user and password combination are correct, so
+> double check the Docker Compose configuration to set them right.
+
+A note on the IPFS API and Postgres connection. For convenience the repo
+provides a Docker Compose configuration to quickly spin up a local Kubo (Go IPFS
+client) and Postgres instance exposing the IPFS API at port 5001 and the
+Postgres service at port 5432 of the host machine. If you decide to use the
+provided configuration, simply run `docker compose up` to bootstrap the IPFS
+node and the Postgres instance locally. The IPFS API endpoint to be used
+provided you used this solution would be `http://127.0.0.1:5001`, while the
+Postgres connections tring would be
+`postgresql://user:password@127.0.0.1:5432/ipfs-pinner`. These are the default
+values of the provided `.config.example.yaml`.
 
 Once the `.config.yaml` file is ready to be used and you've optionally
 bootstrapped the IPFS node through Docker Compose, and assuming the file is

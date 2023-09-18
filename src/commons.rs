@@ -9,13 +9,13 @@ pub const HTTP_REQUEST_TIMEOUT: u64 = 30_000;
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ContractConfig {
     pub address: Address,
-    pub deployment_block: u32,
+    pub deployment_block: u64,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ChainConfig {
     pub ws_rpc_endpoint: String,
-    pub logs_blocks_range: Option<u32>,
+    pub logs_blocks_range: Option<u64>,
     pub factory: ContractConfig,
     pub kpi_tokens_manager: ContractConfig,
     pub oracles_manager: ContractConfig,
@@ -24,8 +24,9 @@ pub struct ChainConfig {
 #[derive(Default, Debug, Serialize, Deserialize)]
 pub struct Config {
     pub ipfs_api_endpoint: String,
+    pub db_connection_string: String,
     pub web3_storage_api_key: Option<String>,
-    pub chain_configs: HashMap<u32, ChainConfig>,
+    pub chain_configs: HashMap<u64, ChainConfig>,
 }
 
 pub fn get_config(alt_path: Option<String>) -> anyhow::Result<Config> {
