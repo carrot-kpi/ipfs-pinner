@@ -13,6 +13,7 @@ RUN cargo build --release --offline
 FROM debian:bullseye-slim AS runner
 RUN apt-get -y update
 RUN apt-get -y install curl
+RUN apt-get -y install postgresql
 COPY --from=base /ipfs-pinner/target/release/ipfs-pinner /ipfs-pinner
 
 ARG CONFIG_PATH
