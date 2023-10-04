@@ -161,11 +161,10 @@ async fn pin_cids_web3_storage(
                 .send()
                 .await
                 .map_err(|e| anyhow!(e))
-                .context(format!("could not pin {cid} to web3.storage"))
             {
                 Ok(res) => res,
                 Err(err) => {
-                    tracing::error!("{}", err);
+                    tracing::error!("could not pin {} to web3.storage\n\n{:#}", cid, err);
                     return Err(backoff::Error::Transient {
                         err,
                         retry_after: None,
@@ -177,12 +176,14 @@ async fn pin_cids_web3_storage(
                 .json::<CARUploadResponse>()
                 .await
                 .map_err(|e| anyhow!(e))
-                .context(format!(
-                    "could not convert web3.storage response for {cid} to json"
-                )) {
+            {
                 Ok(res) => res,
                 Err(err) => {
-                    tracing::error!("{}", err);
+                    tracing::error!(
+                        "could not convert web3.storage response for {} to json\n\n{:#}",
+                        cid,
+                        err
+                    );
                     return Err(backoff::Error::Transient {
                         err,
                         retry_after: None,
