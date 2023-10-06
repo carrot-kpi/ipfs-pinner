@@ -1,13 +1,12 @@
-use std::{collections::HashSet, num::NonZeroU32, sync::Arc, time::Duration};
+use std::{collections::HashSet, sync::Arc, time::Duration};
 
-use anyhow::{anyhow, Context};
+use anyhow::anyhow;
 use backoff::{future::retry, ExponentialBackoffBuilder};
-use governor::{Quota, RateLimiter};
-use reqwest::Body;
+use reqwest::{Body, Method};
 use serde::Deserialize;
 use tracing_futures::Instrument;
 
-use crate::commons::HTTP_REQUEST_TIMEOUT;
+use crate::{commons::HTTP_REQUEST_TIMEOUT, http_client::HttpClient};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -22,76 +21,95 @@ struct CARUploadResponse {
 
 pub fn pin_cids_with_retry_non_blocking(
     cids: HashSet<String>,
-    ipfs_api_endpoint: Arc<reqwest::Url>,
-    web3_storage_api_key: Arc<Option<String>>,
+    ipfs_http_client: Arc<HttpClient>,
+    web3_storage_http_client: Option<Arc<HttpClient>>,
 ) {
     if cids.len() == 0 {
         return;
     }
 
-    let future = pin_cids(cids, ipfs_api_endpoint, web3_storage_api_key).in_current_span();
+    let future = pin_cids(
+        cids,
+        ipfs_http_client.clone(),
+        web3_storage_http_client.clone(),
+    )
+    .in_current_span();
     tokio::spawn(future);
 }
 
 async fn pin_cids(
     cids: HashSet<String>,
-    ipfs_api_endpoint: Arc<reqwest::Url>,
-    web3_storage_api_key: Arc<Option<String>>,
+    ipfs_http_client: Arc<HttpClient>,
+    web3_storage_http_client: Option<Arc<HttpClient>>,
 ) -> anyhow::Result<()> {
-    let cids_vec = cids.into_iter().collect();
+    let cids_vec = Arc::new(cids.into_iter().collect::<Vec<String>>());
 
-    pin_cids_locally(ipfs_api_endpoint.clone(), &cids_vec).await?;
+    pin_cids_locally(ipfs_http_client.clone(), cids_vec.clone()).await?;
 
     // if a web3.storage api client is available, perform replication there
-    if let Some(key) = web3_storage_api_key.as_ref() {
-        pin_cids_web3_storage(ipfs_api_endpoint.clone(), key, &cids_vec).await?;
+    if let Some(web3_storage_http_client) = web3_storage_http_client {
+        pin_on_web3_storage_with_retry(
+            ipfs_http_client.clone(),
+            web3_storage_http_client.clone(),
+            cids_vec.clone(),
+        )
+        .await?;
     }
 
     return Ok(());
 }
 
 async fn pin_cids_locally(
-    ipfs_api_endpoint: Arc<reqwest::Url>,
-    cids: &Vec<String>,
+    ipfs_http_client: Arc<HttpClient>,
+    cids: Arc<Vec<String>>,
 ) -> anyhow::Result<()> {
     for cid in cids.iter() {
         let operation = || async {
             // get raw pin response
-            let pin_response = match reqwest::Client::new()
-                .post(
-                    ipfs_api_endpoint
-                        .join(format!("/api/v0/pin/add?arg={cid}").as_str())
-                        .context("could not join ipfs api base endpoint and path")?,
-                )
+            let request = match ipfs_http_client
+                .request(Method::POST, format!("/api/v0/pin/add?arg={cid}"))
+                .await
+            {
+                Ok(req) => req,
+                Err(err) => {
+                    tracing::warn!(
+                        "error while trying to prepare a request to pin {} to the local node, retrying: {:#}",
+                        cid,
+                        err
+                    );
+                    return Err(backoff::Error::Transient {
+                        err: anyhow!(err),
+                        retry_after: None,
+                    });
+                }
+            };
+
+            let response = match request
                 .timeout(Duration::from_millis(HTTP_REQUEST_TIMEOUT))
                 .send()
                 .await
-                .map_err(|e| anyhow!(e))
-                .context(format!("could not pin {cid} to local ipfs node"))
             {
-                Ok(res) => res,
+                Ok(req) => req,
                 Err(err) => {
-                    tracing::error!("{}", err);
+                    tracing::warn!(
+                        "error while trying to pin {} to the local node, retrying: {:#}",
+                        cid,
+                        err
+                    );
                     return Err(backoff::Error::Transient {
-                        err,
+                        err: anyhow!(err),
                         retry_after: None,
                     });
                 }
             };
 
             // convert pin response to json
-            let PinResponse { pins } = match pin_response
-                .json::<PinResponse>()
-                .await
-                .map_err(|e| anyhow!(e))
-                .context(format!(
-                    "could not convert local pin response for {cid} to json"
-                )) {
+            let PinResponse { pins } = match response.json::<PinResponse>().await {
                 Ok(res) => res,
                 Err(err) => {
-                    tracing::error!("{}", err);
+                    tracing::warn!("error converting the local pin response for cid {} to json, retrying: {:#}", cid, err);
                     return Err(backoff::Error::Transient {
-                        err,
+                        err: anyhow!(err),
                         retry_after: None,
                     });
                 }
@@ -102,7 +120,7 @@ async fn pin_cids_locally(
 
         match retry(
             ExponentialBackoffBuilder::new()
-                .with_max_elapsed_time(Some(Duration::from_secs(86_400)))
+                .with_max_elapsed_time(Some(Duration::from_secs(6_000)))
                 .build(),
             operation,
         )
@@ -116,95 +134,98 @@ async fn pin_cids_locally(
     Ok(())
 }
 
-async fn pin_cids_web3_storage(
-    ipfs_api_endpoint: Arc<reqwest::Url>,
-    web3_storage_api_key: &String,
-    cids: &Vec<String>,
+async fn pin_on_web3_storage_with_retry(
+    ipfs_http_client: Arc<HttpClient>,
+    web3_storage_http_client: Arc<HttpClient>,
+    cids: Arc<Vec<String>>,
 ) -> anyhow::Result<()> {
-    // limit requests to web3.storage to a maximum of 2 per second
-    let rate_limiter = RateLimiter::direct(Quota::per_second(NonZeroU32::new(2u32).unwrap()));
-
     for cid in cids.iter() {
         let operation = || async {
-            // export dag from ipfs
-            let car_response = match reqwest::Client::new()
-                .post(
-                    ipfs_api_endpoint
-                        .join(format!("/api/v0/dag/export?arg={cid}&progress=false").as_str())
-                        .context("could not join ipfs api base endpoint and path")?,
+            // export car from ipfs
+            let car_response = ipfs_http_client
+                .request(
+                    Method::POST,
+                    format!("/api/v0/dag/export?arg={cid}&progress=false"),
                 )
-                .timeout(Duration::from_millis(HTTP_REQUEST_TIMEOUT))
-                .send()
                 .await
-                .map_err(|e| anyhow!(e))
-                .context(format!("could not get car for {cid}"))
-            {
-                Ok(res) => res,
-                Err(err) => {
-                    tracing::error!("{}", err);
-                    return Err(backoff::Error::Transient {
-                        err,
-                        retry_after: None,
-                    });
-                }
-            };
-
-            // apply rate limiting
-            rate_limiter.until_ready().await;
-
-            // upload car to web3.storage
-            let car_upload_response = match reqwest::Client::new()
-                .post("https://api.web3.storage/car")
-                .bearer_auth(web3_storage_api_key)
-                .timeout(Duration::from_millis(HTTP_REQUEST_TIMEOUT))
-                .body(Body::wrap_stream(car_response.bytes_stream()))
-                .send()
-                .await
-                .map_err(|e| anyhow!(e))
-            {
-                Ok(res) => res,
-                Err(err) => {
-                    tracing::error!("could not pin {} to web3.storage\n\n{:#}", cid, err);
-                    return Err(backoff::Error::Transient {
-                        err,
-                        retry_after: None,
-                    });
-                }
-            };
-
-            let car_upload_response = match car_upload_response
-                .json::<CARUploadResponse>()
-                .await
-                .map_err(|e| anyhow!(e))
-            {
-                Ok(res) => res,
-                Err(err) => {
-                    tracing::error!(
-                        "could not convert web3.storage response for {} to json\n\n{:#}",
+                .map_err(|err| {
+                    tracing::warn!(
+                        "could not prepare request to get car for {}, retrying: {:#}",
                         cid,
                         err
                     );
-                    return Err(backoff::Error::Transient {
-                        err,
+                    backoff::Error::Transient {
+                        err: anyhow::anyhow!(err),
                         retry_after: None,
-                    });
-                }
-            };
+                    }
+                })?
+                .send()
+                .await
+                .map_err(|err| {
+                    tracing::warn!("could not get car for {}, retrying: {:#}", cid, err);
+                    backoff::Error::Transient {
+                        err: anyhow::anyhow!(err),
+                        retry_after: None,
+                    }
+                })?;
 
-            // check if cids are matching
+            // upload car to web3.storage
+            let car_upload_response = web3_storage_http_client
+                .request(Method::POST, "/car")
+                .await
+                .map_err(|err| {
+                    tracing::warn!(
+                "could not prepare request to upload car to web3.storage for {}, retrying: {:#}",
+                cid,
+                err
+            );
+                    backoff::Error::Transient {
+                        err: anyhow::anyhow!(err),
+                        retry_after: None,
+                    }
+                })?
+                .body(Body::wrap_stream(car_response.bytes_stream()))
+                .send()
+                .await
+                .map_err(|err| {
+                    tracing::warn!("could not pin {} to web3.storage, retrying: {:#}", cid, err);
+                    backoff::Error::Transient {
+                        err: anyhow::anyhow!(err),
+                        retry_after: None,
+                    }
+                })?;
+
+            let car_upload_response = car_upload_response
+                .json::<CARUploadResponse>()
+                .await
+                .map_err(|err| {
+                    tracing::warn!(
+                        "could not convert web3.storage response for {} to json, retrying: {:#}",
+                        cid,
+                        err
+                    );
+                    backoff::Error::Transient {
+                        err: anyhow::anyhow!(err),
+                        retry_after: None,
+                    }
+                })?;
+
             if car_upload_response.cid != *cid {
-                return Err(backoff::Error::Transient {
-                    err: anyhow!("cid mismatch between local pin and web3.storage"),
-                    retry_after: None,
-                });
+                return Err(backoff::Error::Permanent(anyhow!(
+                    "cid mismatch between local pin and web3.storage: got {}, expected {}",
+                    car_upload_response.cid,
+                    cid
+                )));
             }
+
+            tracing::info!("cid {} backed up on web3.storage", cid);
 
             Ok(cid)
         };
 
         match retry(
             ExponentialBackoffBuilder::new()
-                .with_max_elapsed_time(Some(Duration::from_secs(86_400)))
+                .with_max_elapsed_time(Some(Duration::from_secs(6_000)))
                 .build(),
             operation,
         )

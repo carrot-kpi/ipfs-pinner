@@ -28,6 +28,7 @@ use crate::{
     },
     db::models::{self},
     handler::cid_from_log,
+    http_client::HttpClient,
     ipfs::pin_cids_with_retry_non_blocking,
     utils::get_ws_provider,
 };
@@ -38,8 +39,8 @@ const DEFAULT_CHUNK_SIZE: u64 = 10_000;
 pub async fn scan_blocks(
     chain_id: u64,
     chain_config: Arc<ChainConfig>,
-    ipfs_api_endpoint: Arc<reqwest::Url>,
-    web3_storage_api_key: Arc<Option<String>>,
+    ipfs_http_client: Arc<HttpClient>,
+    web3_storage_http_client: Option<Arc<HttpClient>>,
     db_connection_pool: Pool<ConnectionManager<PgConnection>>,
 ) -> anyhow::Result<()> {
     // When the past indexer is running it has control over the checkpoint block number update.
@@ -57,21 +58,21 @@ pub async fn scan_blocks(
         rx,
         chain_id,
         chain_config.clone(),
-        ipfs_api_endpoint.clone(),
-        web3_storage_api_key.clone(),
+        ipfs_http_client.clone(),
+        web3_storage_http_client.clone(),
         db_connection_pool.clone(),
     )
-    .instrument(tracing::error_span!("present-indexer", chain_id));
+    .instrument(tracing::info_span!("present-indexer", chain_id));
 
     let past_indexing_future = scan_past_blocks(
         tx,
         chain_id,
         chain_config.clone(),
-        ipfs_api_endpoint.clone(),
-        web3_storage_api_key.clone(),
+        ipfs_http_client.clone(),
+        web3_storage_http_client.clone(),
         db_connection_pool.clone(),
     )
-    .instrument(tracing::error_span!("past-indexer", chain_id));
+    .instrument(tracing::info_span!("past-indexer", chain_id));
 
     let mut join_set = JoinSet::new();
     join_set.spawn(past_indexing_future);
@@ -98,8 +99,8 @@ async fn scan_past_blocks(
     sender: oneshot::Sender<bool>,
     chain_id: u64,
     chain_config: Arc<ChainConfig>,
-    ipfs_api_endpoint: Arc<reqwest::Url>,
-    web3_storage_api_key: Arc<Option<String>>,
+    ipfs_http_client: Arc<HttpClient>,
+    web3_storage_http_client: Option<Arc<HttpClient>>,
     db_connection_pool: Pool<ConnectionManager<PgConnection>>,
 ) -> anyhow::Result<()> {
     let provider = get_ws_provider(chain_config.ws_rpc_endpoint.clone(), chain_id).await?;
@@ -127,6 +128,7 @@ async fn scan_past_blocks(
                 .as_str(),
             )
         });
+    drop(db_connection);
 
     let factory_config = &chain_config.factory;
     let kpi_tokens_manager_config = &chain_config.kpi_tokens_manager;
@@ -203,15 +205,15 @@ async fn scan_past_blocks(
         );
         pin_cids_with_retry_non_blocking(
             cids,
-            ipfs_api_endpoint.clone(),
-            web3_storage_api_key.clone(),
+            ipfs_http_client.clone(),
+            web3_storage_http_client.clone(),
         );
 
-        let database_connection = &mut db_connection_pool
+        let mut db_connection = db_connection_pool
             .get()
             .context("could not get new connection from pool")?;
         if let Err(error) =
-            models::Checkpoint::update(database_connection, chain_id, to_block as i64)
+            models::Checkpoint::update(&mut db_connection, chain_id, to_block as i64)
         {
             tracing::error!("could not update snapshot block number - {:#}", error);
         }
@@ -243,8 +245,8 @@ async fn scan_future_blocks(
     receiver: oneshot::Receiver<bool>,
     chain_id: u64,
     chain_config: Arc<ChainConfig>,
-    ipfs_api_endpoint: Arc<reqwest::Url>,
-    web3_storage_api_key: Arc<Option<String>>,
+    ipfs_http_client: Arc<HttpClient>,
+    web3_storage_http_client: Option<Arc<HttpClient>>,
     db_connection_pool: Pool<ConnectionManager<PgConnection>>,
 ) -> anyhow::Result<()> {
     let update_snapshot_block_number = Arc::new(Mutex::new(false));
@@ -292,19 +294,19 @@ async fn scan_future_blocks(
                     cids.insert(cid);
                     pin_cids_with_retry_non_blocking(
                         cids,
-                        ipfs_api_endpoint.clone(),
-                        web3_storage_api_key.clone(),
+                        ipfs_http_client.clone(),
+                        web3_storage_http_client.clone(),
                     );
                 }
                 Err(error) => tracing::error!("could not extract cid from log - {}", error),
             }
 
             if *update_snapshot_block_number.lock().await {
-                let database_connection = &mut db_connection_pool
+                let db_connection = &mut db_connection_pool
                     .get()
                     .context("could not get new connection from pool")?;
                 if let Err(error) = models::Checkpoint::update(
-                    database_connection,
+                    db_connection,
                     chain_id,
                     block_number.as_u32() as i64,
                 ) {
