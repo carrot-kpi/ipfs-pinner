@@ -1,9 +1,10 @@
-use std::{env, process::exit, sync::Arc};
+use std::{env, num::NonZeroU32, process::exit, sync::Arc};
 
 mod commons;
 mod contracts;
 mod db;
 mod handler;
+mod http_client;
 mod ipfs;
 mod scanner;
 mod telemetry;
@@ -11,9 +12,13 @@ mod utils;
 
 use anyhow::Context;
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
+use governor::{Quota, RateLimiter};
+use http_client::HttpClient;
 use tokio::task::JoinSet;
 
 pub const MIGRATIONS: EmbeddedMigrations = embed_migrations!("./migrations");
+
+const MAX_CALLS_PER_SECOND_WEB3_STORAGE: u32 = 3;
 
 // TODO: maybe directly add TheGraph's node as a peer
 #[tokio::main]
@@ -37,27 +42,55 @@ async fn main() -> anyhow::Result<()> {
             exit(1);
         }
     };
-    let mut db_connection = match db_connection_pool
-        .get()
-        .context("could not get connection to database to run migrations")
+
     {
-        Ok(db_connection) => db_connection,
+        let mut db_connection = match db_connection_pool
+            .get()
+            .context("could not get connection to database to run migrations")
+        {
+            Ok(db_connection) => db_connection,
+            Err(error) => {
+                tracing::error!("{:#}", error);
+                exit(1);
+            }
+        };
+
+        tracing::info!("running pending database migrations");
+        db_connection.run_pending_migrations(MIGRATIONS).unwrap();
+    }
+
+    tracing::info!("ipfs api endpoint: {}", config.ipfs_api_endpoint);
+    let ipfs_http_client = match HttpClient::builder()
+        .base_url(config.ipfs_api_endpoint.to_owned())
+        .build()
+    {
+        Ok(ipfs_http_client) => ipfs_http_client,
         Err(error) => {
             tracing::error!("{:#}", error);
             exit(1);
         }
     };
+    let ipfs_http_client = Arc::new(ipfs_http_client);
 
-    tracing::info!("running pending database migrations");
-    db_connection.run_pending_migrations(MIGRATIONS).unwrap();
-
-    let ipfs_api_endpoint = Arc::new(
-        reqwest::Url::parse(config.ipfs_api_endpoint.as_str())
-            .context(format!("could not parse url {}", config.ipfs_api_endpoint))?,
-    );
-    tracing::info!("ipfs api endpoint: {}", config.ipfs_api_endpoint);
-
-    let web3_storage_api_key = Arc::new(config.web3_storage_api_key);
+    let web3_storage_http_client = config.web3_storage_api_key.map(|token| {
+        let web3_storage_http_client = match HttpClient::builder()
+            .base_url("https://api.web3.storage".to_owned())
+            .bearer_auth_token(token)
+            .rate_limiter(RateLimiter::direct(Quota::per_second(
+                NonZeroU32::new(MAX_CALLS_PER_SECOND_WEB3_STORAGE).unwrap(),
+            )))
+            .build()
+        {
+            Ok(web3_storage_http_client) => web3_storage_http_client,
+            Err(error) => {
+                tracing::error!("{:#}", error);
+                exit(1);
+            }
+        };
+        let web3_storage_http_client = Arc::new(web3_storage_http_client);
+        tracing::info!("web3.storage pinning is enabled");
+        web3_storage_http_client
+    });
 
     let mut join_set = JoinSet::new();
     for (chain_id, chain_config) in config.chain_configs.into_iter() {
@@ -72,8 +105,8 @@ async fn main() -> anyhow::Result<()> {
         join_set.spawn(scanner::scan_blocks(
             chain_id,
             Arc::new(chain_config),
-            ipfs_api_endpoint.clone(),
-            web3_storage_api_key.clone(),
+            ipfs_http_client.clone(),
+            web3_storage_http_client.clone(),
             db_connection_pool.clone(),
         ));
     }
