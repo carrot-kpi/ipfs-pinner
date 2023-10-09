@@ -134,9 +134,16 @@ async fn scan_past_blocks(
     let kpi_tokens_manager_config = &chain_config.kpi_tokens_manager;
     let oracles_manager_config = &chain_config.oracles_manager;
 
-    let mut from_block = checkpoint_block.unwrap_or(chain_config.factory.deployment_block);
-    let full_range = block_number - from_block;
+    let initial_block = checkpoint_block.unwrap_or(chain_config.factory.deployment_block);
+    let mut from_block = initial_block;
+    let full_range = block_number - initial_block;
     let chunk_size = chain_config.logs_blocks_range.unwrap_or(DEFAULT_CHUNK_SIZE);
+
+    if full_range == 0 {
+        tracing::info!("no past blocks to scan, skipping");
+        yield_checkpoint_updates_ownership(sender)?;
+        return Ok(());
+    }
 
     tracing::info!(
         "pinning from {} past blocks, analyzing {} blocks at a time",
@@ -200,8 +207,7 @@ async fn scan_past_blocks(
             from_block,
             to_block,
             cids.len(),
-            ((to_block as f32 - factory_config.deployment_block as f32) / full_range as f32)
-                * 100f32
+            ((to_block as f32 - initial_block as f32) / full_range as f32) * 100f32
         );
         pin_cids_with_retry_non_blocking(
             cids,
@@ -224,21 +230,22 @@ async fn scan_past_blocks(
         from_block = to_block + 1;
     }
 
-    match sender.send(true) {
-        Err(error) => {
-            return Err(anyhow::anyhow!(
-                "could not send checkpoint updates ownership message to present indexer - {:#}",
-                error
-            ))
-        }
-        _ => {}
-    };
+    yield_checkpoint_updates_ownership(sender)?;
 
     tracing::info!(
         "finished scanning past blocks, checkpoint updates ownership transferred to present indexer"
     );
 
     Ok(())
+}
+
+fn yield_checkpoint_updates_ownership(sender: oneshot::Sender<bool>) -> anyhow::Result<()> {
+    sender.send(true).map_err(|err| {
+        anyhow::anyhow!(
+            "could not send checkpoint updates ownership message to present indexer: {:#}",
+            err
+        )
+    })
 }
 
 async fn scan_future_blocks(
