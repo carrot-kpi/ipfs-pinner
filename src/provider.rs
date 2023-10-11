@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context};
-use ethers::middleware::TimeLag;
 use ethers::providers::{Http, Middleware, Provider as EthersProvider};
 
 pub type Provider = EthersProvider<Http>;

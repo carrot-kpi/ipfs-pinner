@@ -1,4 +1,4 @@
-use std::{collections::HashSet, num::NonZeroU32, sync::Arc};
+use std::{collections::HashSet, num::NonZeroU32, sync::Arc, time::Duration};
 
 use anyhow::Context;
 use diesel::{
@@ -8,7 +8,7 @@ use diesel::{
 use ethers::{
     contract::EthEvent,
     providers::{Middleware, StreamExt},
-    types::{BlockNumber, Filter},
+    types::Filter,
 };
 use governor::{Quota, RateLimiter};
 use tokio::{
@@ -289,7 +289,9 @@ async fn scan_future_blocks(
             .await
             .context("could not watch for logs")
         {
-            Ok(watcher) => watcher.interval(Duration::from_secs(30)).stream(),
+            Ok(watcher) => watcher
+                .interval(Duration::from_secs(logs_polling_interval_seconds))
+                .stream(),
             Err(error) => {
                 tracing::error!("could not get filter watcher: {:#}", error);
                 continue;
