@@ -1,16 +1,14 @@
-use super::contracts::{
-    factory::FactoryEvents, kpi_token::KPIToken, templates_manager::TemplatesManagerEvents,
+use super::{
+    contracts::{
+        factory::FactoryEvents, kpi_token::KPIToken, templates_manager::TemplatesManagerEvents,
+    },
+    provider::Provider,
 };
 use anyhow::{anyhow, Context};
-use ethers::{
-    abi::RawLog,
-    contract::EthLogDecode,
-    providers::{Provider, Ws},
-    types::Log,
-};
+use ethers::{abi::RawLog, contract::EthLogDecode, types::Log};
 use std::sync::Arc;
 
-pub async fn cid_from_log(log: Log, provider: Arc<Provider<Ws>>) -> anyhow::Result<String> {
+pub async fn cid_from_log(log: Log, provider: Arc<Provider>) -> anyhow::Result<String> {
     let raw_log = RawLog {
         topics: log.topics,
         data: log.data.to_vec(),

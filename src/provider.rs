@@ -1,19 +1,14 @@
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context};
-use ethers::providers::{Middleware, Provider, Ws};
+use ethers::providers::{Http, Middleware, Provider as EthersProvider};
 
-pub async fn get_ws_provider(
-    url: String,
-    expected_chain_id: u64,
-) -> anyhow::Result<Arc<Provider<Ws>>> {
-    let provider = Arc::new(
-        Provider::<Ws>::connect_with_reconnects(url, usize::MAX)
-            .await
-            .context(format!(
-                "could not get ws provider for chain {expected_chain_id}"
-            ))?,
-    );
+pub type Provider = EthersProvider<Http>;
+
+pub async fn get_provider(url: String, expected_chain_id: u64) -> anyhow::Result<Arc<Provider>> {
+    let provider = Arc::new(EthersProvider::<Http>::try_from(url).context(format!(
+        "could not get provider for chain {expected_chain_id}"
+    ))?);
 
     let chain_id_from_provider = provider.get_chainid().await.context(format!(
         "could not get chain id from provider for chain {expected_chain_id}"
