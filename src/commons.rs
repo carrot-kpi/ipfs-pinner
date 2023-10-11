@@ -16,6 +16,7 @@ pub struct ContractConfig {
 pub struct ChainConfig {
     pub rpc_endpoint: String,
     pub logs_blocks_range: Option<u64>,
+    pub logs_polling_interval_seconds: Option<u64>,
     pub factory: ContractConfig,
     pub kpi_tokens_manager: ContractConfig,
     pub oracles_manager: ContractConfig,

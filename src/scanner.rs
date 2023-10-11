@@ -35,6 +35,7 @@ use crate::{
 
 // default blocks that are scanned per request
 const DEFAULT_CHUNK_SIZE: u64 = 10_000;
+const DEFAULT_LOGS_POLLING_INTERVAL_SECONDS: u64 = 60;
 
 pub async fn scan_blocks(
     chain_id: u64,
@@ -275,6 +276,8 @@ async fn scan_future_blocks(
             UpgradeTemplateFilter::abi_signature().into_owned(),
         ]);
 
+        let logs_polling_interval_seconds = chain_config.logs_polling_interval_seconds.unwrap_or(DEFAULT_LOGS_POLLING_INTERVAL_SECONDS);
+
     loop {
         tracing::info!("watching logs");
 
@@ -284,7 +287,7 @@ async fn scan_future_blocks(
             .await
             .context("could not watch for logs")
         {
-            Ok(watcher) => watcher.stream(),
+            Ok(watcher) => watcher.interval(Duration::from_secs(30)).stream(),
             Err(error) => {
                 tracing::error!("could not get filter watcher: {:#}", error);
                 continue;

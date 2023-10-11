@@ -6,6 +6,7 @@ chain_configs:
   100:
     rpc_endpoint: "http://127.0.0.1:1111"
     logs_blocks_range: 5000
+    logs_polling_interval_seconds: 60
     factory:
       address: "0xD503Bdcc3Cd38D3cEaBa1efA43EFCc03b7Fb1CbA"
       deployment_block: 28680516
@@ -19,6 +20,7 @@ chain_configs:
   11155111:
     rpc_endpoint: "http://127.0.0.1:2222/"
     logs_blocks_range: 2000
+    logs_polling_interval_seconds: 60
     factory:
       address: "0x44bBb970E534bCE4B42C5a34b15d5B049704417A"
       deployment_block: 3784913
@@ -32,6 +34,7 @@ chain_configs:
   534353:
     rpc_endpoint: "http://127.0.0.1:2222/"
     logs_blocks_range: 1000
+    logs_polling_interval_seconds: 60
     factory:
       address: "0xDDD3e99f11488290Ff07BAe128Bd6D23362f2455"
       deployment_block: 3398468
