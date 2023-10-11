@@ -276,7 +276,9 @@ async fn scan_future_blocks(
             UpgradeTemplateFilter::abi_signature().into_owned(),
         ]);
 
-        let logs_polling_interval_seconds = chain_config.logs_polling_interval_seconds.unwrap_or(DEFAULT_LOGS_POLLING_INTERVAL_SECONDS);
+    let logs_polling_interval_seconds = chain_config
+        .logs_polling_interval_seconds
+        .unwrap_or(DEFAULT_LOGS_POLLING_INTERVAL_SECONDS);
 
     loop {
         tracing::info!("watching logs");
