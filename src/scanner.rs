@@ -8,7 +8,7 @@ use diesel::{
 use ethers::{
     contract::EthEvent,
     providers::{Middleware, StreamExt},
-    types::Filter,
+    types::{BlockNumber, Filter},
 };
 use governor::{Quota, RateLimiter};
 use tokio::{
@@ -30,7 +30,7 @@ use crate::{
     handler::cid_from_log,
     http_client::HttpClient,
     ipfs::pin_cids_with_retry_non_blocking,
-    utils::get_ws_provider,
+    provider::get_provider,
 };
 
 // default blocks that are scanned per request
@@ -103,7 +103,7 @@ async fn scan_past_blocks(
     web3_storage_http_client: Option<Arc<HttpClient>>,
     db_connection_pool: Pool<ConnectionManager<PgConnection>>,
 ) -> anyhow::Result<()> {
-    let provider = get_ws_provider(chain_config.ws_rpc_endpoint.clone(), chain_id).await?;
+    let provider = get_provider(chain_config.rpc_endpoint.clone(), chain_id).await?;
     let block_number = provider
         .get_block_number()
         .await
@@ -257,7 +257,6 @@ async fn scan_future_blocks(
     db_connection_pool: Pool<ConnectionManager<PgConnection>>,
 ) -> anyhow::Result<()> {
     let update_snapshot_block_number = Arc::new(Mutex::new(false));
-
     tokio::spawn(
         message_receiver(receiver, update_snapshot_block_number.clone())
             .instrument(info_span!("message-receiver")),
@@ -279,23 +278,33 @@ async fn scan_future_blocks(
     loop {
         tracing::info!("watching logs");
 
-        let provider = get_ws_provider(chain_config.ws_rpc_endpoint.clone(), chain_id).await?;
+        let provider = get_provider(chain_config.rpc_endpoint.clone(), chain_id).await?;
         let mut stream = match provider
-            .subscribe_logs(&filter)
+            .watch(&filter)
             .await
             .context("could not watch for logs")
         {
-            Ok(stream) => stream,
+            Ok(watcher) => watcher.stream(),
             Err(error) => {
-                tracing::error!("could not get ws provider: {}", error);
+                tracing::error!("could not get filter watcher: {:#}", error);
                 continue;
             }
         };
 
         while let Some(log) = stream.next().await {
+            let removed = log.removed.unwrap_or(false);
+
             let block_number = log.block_number.unwrap();
             match cid_from_log(log, provider.clone()).await {
                 Ok(cid) => {
+                    if removed {
+                        tracing::warn!(
+                            "previously indexed log that resulted in cid {} being pinned has now been removed: did a reorg happen?",
+                            cid
+                        );
+                        continue;
+                    }
+
                     tracing::info!("block {} - detected cid {}, pinning", block_number, cid);
                     let mut cids = HashSet::new();
                     cids.insert(cid);

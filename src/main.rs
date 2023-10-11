@@ -6,9 +6,9 @@ mod db;
 mod handler;
 mod http_client;
 mod ipfs;
+mod provider;
 mod scanner;
 mod telemetry;
-mod utils;
 
 use anyhow::Context;
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
@@ -20,7 +20,6 @@ pub const MIGRATIONS: EmbeddedMigrations = embed_migrations!("./migrations");
 
 const MAX_CALLS_PER_SECOND_WEB3_STORAGE: u32 = 3;
 
-// TODO: maybe directly add TheGraph's node as a peer
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     telemetry::init()?;
@@ -94,12 +93,12 @@ async fn main() -> anyhow::Result<()> {
 
     let mut join_set = JoinSet::new();
     for (chain_id, chain_config) in config.chain_configs.into_iter() {
-        let ws_rpc_endpoint = chain_config.ws_rpc_endpoint.as_str();
+        let rpc_endpoint = chain_config.rpc_endpoint.as_str();
 
         tracing::info!(
-            "setting up listener for chain with id {} with ws rpc endpoint: {}",
+            "setting up listener for chain with id {} with rpc endpoint: {}",
             chain_id,
-            ws_rpc_endpoint
+            rpc_endpoint
         );
 
         join_set.spawn(scanner::scan_blocks(
