@@ -19,7 +19,7 @@ COPY --from=base /ipfs-pinner/target/release/ipfs-pinner /ipfs-pinner
 ARG CONFIG_PATH
 ENV CONFIG_PATH=$CONFIG_PATH
 
-ARG LOG_LEVEL
-ENV LOG_LEVEL=$LOG_LEVEL
+ARG RUST_LOG
+ENV RUST_LOG=$RUST_LOG
 
 CMD ["/ipfs-pinner"]

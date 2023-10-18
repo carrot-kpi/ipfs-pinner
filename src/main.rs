@@ -1,24 +1,36 @@
-use std::{env, num::NonZeroU32, process::exit, sync::Arc};
-
 mod commons;
 mod contracts;
 mod db;
-mod handler;
 mod http_client;
 mod ipfs;
+mod listener;
 mod provider;
-mod scanner;
 mod telemetry;
+
+use std::{env, num::NonZeroU32, process::exit, sync::Arc, time::Duration};
 
 use anyhow::Context;
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
+use ethers::{contract::EthEvent, types::Filter};
 use governor::{Quota, RateLimiter};
 use http_client::HttpClient;
-use tokio::task::JoinSet;
+use mibs::{chain_config::ChainConfig, Mibs};
+
+use crate::{
+    contracts::{
+        factory::CreateTokenFilter,
+        templates_manager::{
+            AddTemplateFilter, UpdateTemplateSpecificationFilter, UpgradeTemplateFilter,
+        },
+    },
+    db::models,
+    listener::Listener,
+};
 
 pub const MIGRATIONS: EmbeddedMigrations = embed_migrations!("./migrations");
 
 const MAX_CALLS_PER_SECOND_WEB3_STORAGE: u32 = 3;
+const DEFAULT_LOGS_POLLING_INTERVAL_SECONDS: u64 = 60;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -91,29 +103,71 @@ async fn main() -> anyhow::Result<()> {
         web3_storage_http_client
     });
 
-    let mut join_set = JoinSet::new();
+    let mut mibs_builder = Mibs::builder(Listener::new(
+        db_connection_pool.clone(),
+        ipfs_http_client,
+        web3_storage_http_client,
+    ));
+
     for (chain_id, chain_config) in config.chain_configs.into_iter() {
         let rpc_endpoint = chain_config.rpc_endpoint.as_str();
 
         tracing::info!(
-            "setting up listener for chain with id {} with rpc endpoint: {}",
+            "setting up mibs config for chain with id {} with rpc endpoint: {}",
             chain_id,
             rpc_endpoint
         );
 
-        join_set.spawn(scanner::scan_blocks(
+        let mut db_connection = db_connection_pool
+            .clone()
+            .get()
+            .context("could not get database connection")?;
+        let checkpoint_block = models::Checkpoint::get_for_chain_id(&mut db_connection, chain_id)
+            .context("could not get checkpoint block")?
+            .map(|checkpoint| {
+                // realistically, the following should never happen
+                u64::try_from(checkpoint.block_number).expect(
+                    format!(
+                        "could not convert checkpoint block number {} to unsigned integer",
+                        checkpoint.block_number
+                    )
+                    .as_str(),
+                )
+            })
+            .unwrap_or(chain_config.factory.deployment_block);
+        drop(db_connection);
+
+        let chain_config_builder = ChainConfig::builder(
             chain_id,
-            Arc::new(chain_config),
-            ipfs_http_client.clone(),
-            web3_storage_http_client.clone(),
-            db_connection_pool.clone(),
+            chain_config.rpc_endpoint,
+            checkpoint_block,
+            Filter::new()
+                .address(vec![
+                    chain_config.factory.address,
+                    chain_config.kpi_tokens_manager.address,
+                    chain_config.oracles_manager.address,
+                ])
+                .events(vec![
+                    CreateTokenFilter::abi_signature().into_owned(),
+                    AddTemplateFilter::abi_signature().into_owned(),
+                    UpdateTemplateSpecificationFilter::abi_signature().into_owned(),
+                    UpgradeTemplateFilter::abi_signature().into_owned(),
+                ]),
+        )
+        .past_events_query_max_rps(Some(1))
+        .past_events_query_range(chain_config.logs_blocks_range)
+        .present_events_polling_interval(Duration::from_secs(
+            chain_config
+                .logs_polling_interval_seconds
+                .unwrap_or(DEFAULT_LOGS_POLLING_INTERVAL_SECONDS),
         ));
+
+        mibs_builder = mibs_builder.chain_config(chain_config_builder.build());
     }
 
-    // wait forever unless some task stops with an error
-    while let Some(res) = join_set.join_next().await {
-        return res.context("task unexpectedly stopped")?;
-    }
-
-    Ok(())
+    mibs_builder
+        .build()
+        .scan()
+        .await
+        .map_err(|err| anyhow::anyhow!(err))
 }

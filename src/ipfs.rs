@@ -1,22 +1,51 @@
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
-use anyhow::anyhow;
+use anyhow::{anyhow, Context};
 use backoff::{future::retry, ExponentialBackoffBuilder};
+use ethers::{abi::RawLog, contract::EthLogDecode, types::Log};
+use mibs::types::Provider;
 use reqwest::{Body, Method};
 use serde::Deserialize;
 use tracing_futures::Instrument;
 
-use crate::{commons::HTTP_REQUEST_TIMEOUT, http_client::HttpClient};
+use crate::{
+    commons::HTTP_REQUEST_TIMEOUT,
+    contracts::{
+        factory::FactoryEvents, kpi_token::KPIToken, templates_manager::TemplatesManagerEvents,
+    },
+    http_client::HttpClient,
+};
 
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct PinResponse {
-    pins: Vec<String>,
-}
+pub async fn cid_from_log(log: Log, provider: Arc<Provider>) -> anyhow::Result<String> {
+    let raw_log = RawLog {
+        topics: log.topics,
+        data: log.data.to_vec(),
+    };
+    let cid_from_factory_event = match FactoryEvents::decode_log(&raw_log) {
+        Ok(FactoryEvents::CreateTokenFilter(data)) => {
+            let token = KPIToken::new(data.token, provider.clone());
+            let description = token.description().call().await.context(format!(
+                "could not get description cid for token 0x{:x}",
+                data.token
+            ))?;
+            Some(description)
+        }
+        _ => None,
+    };
+    let cid = match cid_from_factory_event {
+        Some(cid) => Ok(cid),
+        None => match TemplatesManagerEvents::decode_log(&raw_log) {
+            Ok(TemplatesManagerEvents::AddTemplateFilter(data)) => Ok(data.specification),
+            Ok(TemplatesManagerEvents::UpdateTemplateSpecificationFilter(data)) => {
+                Ok(data.new_specification)
+            }
+            Ok(TemplatesManagerEvents::UpgradeTemplateFilter(data)) => Ok(data.new_specification),
+            _ => Err(anyhow!("could not decode event")),
+        },
+    }
+    .context("an unexpected event was passed, bailing")?;
 
-#[derive(Deserialize)]
-struct CARUploadResponse {
-    cid: String,
+    Ok(cid)
 }
 
 pub fn pin_cids_with_retry_non_blocking(
@@ -57,6 +86,12 @@ async fn pin_cids(
     }
 
     return Ok(());
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct PinResponse {
+    pins: Vec<String>,
 }
 
 async fn pin_cids_locally(
@@ -132,6 +167,11 @@ async fn pin_cids_locally(
     }
 
     Ok(())
+}
+
+#[derive(Deserialize)]
+struct CARUploadResponse {
+    cid: String,
 }
 
 async fn pin_on_web3_storage_with_retry(
