@@ -4,7 +4,6 @@ mod db;
 mod http_client;
 mod ipfs;
 mod listener;
-mod provider;
 mod telemetry;
 
 use std::{env, num::NonZeroU32, process::exit, sync::Arc, time::Duration};
