@@ -110,7 +110,8 @@ impl MibsListener for Listener {
                     );
                 }
 
-                self.update_checkpoint_block_number(chain_config.id, to_block);
+                self.update_checkpoint_block_number(chain_config.id, to_block)
+                    .await;
             }
             Update::NewBlock(block_number) => {
                 if !self.scanning_past {
