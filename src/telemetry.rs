@@ -8,7 +8,6 @@ pub fn init() -> anyhow::Result<()> {
         .with_span_list(false)
         .with_env_filter(
             EnvFilter::builder()
-                .with_env_var("LOG_LEVEL")
                 .with_default_directive(LevelFilter::INFO.into())
                 .from_env()
                 .context("could not get log level")?,

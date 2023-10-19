@@ -57,7 +57,7 @@ CONFIG_PATH="./.config.yaml" cargo run
 If the config was set up correctly, at this point you should see the daemon
 running smoothly.
 
-An additional env variable `LOG_LEVEL` can be set to regulate which logs will be
+An additional env variable `RUST_LOG` can be set to regulate which logs will be
 shown. Its value can be one of `trace`, `debug`, `info`, `warn` or `error`.
 
 ## Building a release binary
