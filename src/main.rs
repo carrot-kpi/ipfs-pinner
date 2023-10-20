@@ -159,7 +159,8 @@ async fn main() -> anyhow::Result<()> {
             chain_config
                 .logs_polling_interval_seconds
                 .unwrap_or(DEFAULT_LOGS_POLLING_INTERVAL_SECONDS),
-        ));
+        ))
+        .skip_past(config.dev_mode);
 
         mibs_builder = mibs_builder.chain_config(chain_config_builder.build());
     }

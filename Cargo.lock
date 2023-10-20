@@ -2006,9 +2006,9 @@ dependencies = [
 
 [[package]]
 name = "mibs"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c24a172076e52618cd4ed69b9049dcfdbfaecca840bf54fbc220bc6725775f9"
+checksum = "ec41c1315defd2be4d5bb28e58b4c5dc42bb8e60bc318dd9f2abb40af7d59aa3"
 dependencies = [
  "async-trait",
  "ethers",
