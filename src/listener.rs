@@ -5,11 +5,11 @@ use diesel::{
     r2d2::{ConnectionManager, Pool},
     PgConnection,
 };
-use ethers::types::Log;
-use mibs::{
-    chain_config::ChainConfig,
-    types::{Listener as MibsListener, Provider, Update},
+use ethers::{
+    providers::{Http, Provider},
+    types::Log,
 };
+use mibs::types::{Listener as MibsListener, Update};
 
 use crate::{
     db::models,
@@ -18,6 +18,8 @@ use crate::{
 };
 
 pub struct Listener {
+    chain_id: u64,
+    provider: Arc<Provider<Http>>,
     db_connection_pool: Pool<ConnectionManager<PgConnection>>,
     scanning_past: bool,
     ipfs_http_client: Arc<HttpClient>,
@@ -26,11 +28,15 @@ pub struct Listener {
 
 impl Listener {
     pub fn new(
+        chain_id: u64,
+        provider: Arc<Provider<Http>>,
         db_connection_pool: Pool<ConnectionManager<PgConnection>>,
         ipfs_http_client: Arc<HttpClient>,
         web3_storage_http_client: Option<Arc<HttpClient>>,
     ) -> Self {
         Self {
+            chain_id,
+            provider,
             db_connection_pool,
             ipfs_http_client,
             web3_storage_http_client,
@@ -38,11 +44,11 @@ impl Listener {
         }
     }
 
-    async fn on_log(&self, provider: Arc<Provider>, log: Log) {
+    async fn on_log(&self, log: Log) {
         let removed = log.removed.unwrap_or(false);
 
         let block_number = log.block_number.unwrap();
-        match cid_from_log(log, provider.clone()).await {
+        match cid_from_log(log, self.provider.clone()).await {
             Ok(cid) => {
                 if removed {
                     tracing::warn!(
@@ -65,7 +71,7 @@ impl Listener {
         }
     }
 
-    async fn update_checkpoint_block_number(&self, chain_id: u64, block_number: u64) {
+    async fn update_checkpoint_block_number(&self, block_number: u64) {
         let mut db_connection = match self.db_connection_pool.get() {
             Ok(db_connection) => db_connection,
             Err(err) => {
@@ -74,7 +80,7 @@ impl Listener {
             }
         };
         if let Err(error) =
-            models::Checkpoint::update(&mut db_connection, chain_id, block_number as i64)
+            models::Checkpoint::update(&mut db_connection, self.chain_id, block_number as i64)
         {
             tracing::error!("could not update snapshot block number - {:#}", error);
         }
@@ -83,15 +89,10 @@ impl Listener {
 
 #[async_trait]
 impl MibsListener for Listener {
-    async fn on_update(
-        &mut self,
-        provider: Arc<Provider>,
-        chain_config: &ChainConfig,
-        update: Update,
-    ) {
+    async fn on_update(&mut self, update: Update) {
         match update {
             Update::NewLog(log) => {
-                self.on_log(provider.clone(), log).await;
+                self.on_log(log).await;
             }
             Update::PastBatchCompleted {
                 from_block,
@@ -110,13 +111,11 @@ impl MibsListener for Listener {
                     );
                 }
 
-                self.update_checkpoint_block_number(chain_config.id, to_block)
-                    .await;
+                self.update_checkpoint_block_number(to_block).await;
             }
             Update::NewBlock(block_number) => {
                 if !self.scanning_past {
-                    self.update_checkpoint_block_number(chain_config.id, block_number)
-                        .await;
+                    self.update_checkpoint_block_number(block_number).await;
                 }
             }
         }

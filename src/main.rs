@@ -10,7 +10,11 @@ use std::{env, num::NonZeroU32, process::exit, sync::Arc, time::Duration};
 
 use anyhow::Context;
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
-use ethers::{contract::EthEvent, types::Filter};
+use ethers::{
+    contract::EthEvent,
+    providers::{Http, Provider},
+    types::Filter,
+};
 use governor::{Quota, RateLimiter};
 use http_client::HttpClient;
 use mibs::{chain_config::ChainConfig, Mibs};
@@ -29,7 +33,7 @@ use crate::{
 pub const MIGRATIONS: EmbeddedMigrations = embed_migrations!("./migrations");
 
 const MAX_CALLS_PER_SECOND_WEB3_STORAGE: u32 = 3;
-const DEFAULT_LOGS_POLLING_INTERVAL_SECONDS: u64 = 60;
+const DEFAULT_LOGS_POLLING_INTERVAL_SECONDS: u64 = 30;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -102,12 +106,7 @@ async fn main() -> anyhow::Result<()> {
         web3_storage_http_client
     });
 
-    let mut mibs_builder = Mibs::builder(Listener::new(
-        db_connection_pool.clone(),
-        ipfs_http_client,
-        web3_storage_http_client,
-    ));
-
+    let mut mibs_builder = Mibs::builder();
     for (chain_id, chain_config) in config.chain_configs.into_iter() {
         let rpc_endpoint = chain_config.rpc_endpoint.as_str();
 
@@ -136,9 +135,22 @@ async fn main() -> anyhow::Result<()> {
             .unwrap_or(chain_config.factory.deployment_block);
         drop(db_connection);
 
+        let rpc_url = chain_config.rpc_endpoint;
+        let provider = Arc::new(
+            Provider::<Http>::try_from(rpc_url)
+                .context(format!("could not get provider for chain {chain_id}"))?,
+        );
+        let listener = Listener::new(
+            chain_id,
+            provider.clone(),
+            db_connection_pool.clone(),
+            ipfs_http_client.clone(),
+            web3_storage_http_client.clone(),
+        );
+
         let chain_config_builder = ChainConfig::builder(
             chain_id,
-            chain_config.rpc_endpoint,
+            provider.clone(),
             checkpoint_block,
             Filter::new()
                 .address(vec![
@@ -152,6 +164,7 @@ async fn main() -> anyhow::Result<()> {
                     UpdateTemplateSpecificationFilter::abi_signature().into_owned(),
                     UpgradeTemplateFilter::abi_signature().into_owned(),
                 ]),
+            listener,
         )
         .past_events_query_max_rps(Some(1))
         .past_events_query_range(chain_config.logs_blocks_range)
@@ -159,7 +172,8 @@ async fn main() -> anyhow::Result<()> {
             chain_config
                 .logs_polling_interval_seconds
                 .unwrap_or(DEFAULT_LOGS_POLLING_INTERVAL_SECONDS),
-        ));
+        ))
+        .skip_past(config.dev_mode);
 
         mibs_builder = mibs_builder.chain_config(chain_config_builder.build());
     }

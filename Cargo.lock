@@ -78,6 +78,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "async-stream"
+version = "0.3.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd56dd203fef61ac097dd65721a419ddccb106b2d2b70ba60a6b529f03961a51"
+dependencies = [
+ "async-stream-impl",
+ "futures-core",
+ "pin-project-lite",
+]
+
+[[package]]
+name = "async-stream-impl"
+version = "0.3.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "16e62a023e7c117e27523144c5d2459f4397fcc3cab0085af8e2224f643a0193"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.32",
+]
+
+[[package]]
 name = "async-trait"
 version = "0.1.74"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2006,10 +2028,11 @@ dependencies = [
 
 [[package]]
 name = "mibs"
-version = "0.8.0"
+version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c24a172076e52618cd4ed69b9049dcfdbfaecca840bf54fbc220bc6725775f9"
+checksum = "d47fb76262441768d33cb2bee9b87d67566d37d1dc46f6e4380385bd1f004f9b"
 dependencies = [
+ "async-stream",
  "async-trait",
  "ethers",
  "futures",
@@ -2020,6 +2043,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-futures",
+ "url",
 ]
 
 [[package]]
