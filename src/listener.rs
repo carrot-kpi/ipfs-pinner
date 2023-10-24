@@ -19,6 +19,7 @@ use tracing::info_span;
 use tracing_futures::Instrument;
 
 use crate::{
+    commons::{PIN_CID_LOCALLY_MAX_ELAPSED_TIME, PIN_CID_WEB3_STORAGE_MAX_ELAPSED_TIME},
     contracts::{
         factory::FactoryEvents, kpi_token::KPIToken, templates_manager::TemplatesManagerEvents,
     },
@@ -166,10 +167,7 @@ async fn pin_cid(
         cid.clone(),
         ipfs_http_client.clone(),
         ExponentialBackoffBuilder::new()
-            .with_max_elapsed_time(Some(
-                // retry for 10 minutes
-                Duration::from_secs(6_000),
-            ))
+            .with_max_elapsed_time(Some(PIN_CID_LOCALLY_MAX_ELAPSED_TIME))
             .build(),
     )
     .await
@@ -187,10 +185,7 @@ async fn pin_cid(
             ipfs_http_client.clone(),
             web3_storage_http_client.clone(),
             ExponentialBackoffBuilder::new()
-                .with_max_elapsed_time(Some(
-                    // retry for 10 minutes
-                    Duration::from_secs(6_000),
-                ))
+                .with_max_elapsed_time(Some(PIN_CID_WEB3_STORAGE_MAX_ELAPSED_TIME))
                 .build(),
         )
         .await
