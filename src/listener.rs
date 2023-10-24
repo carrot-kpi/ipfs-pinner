@@ -175,7 +175,6 @@ async fn pin_cid(
         Ok(_) => {}
         Err(err) => {
             tracing::error!("could not pin cid {cid} locally: {err:?}");
-            return;
         }
     }
 
@@ -193,7 +192,6 @@ async fn pin_cid(
             Ok(_) => {}
             Err(err) => {
                 tracing::error!("could not pin cid {cid} on web3.storage: {err:?}");
-                return;
             }
         };
     }
