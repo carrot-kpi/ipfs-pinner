@@ -1,20 +1,29 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{sync::Arc, time::Duration};
 
+use anyhow::{anyhow, Context};
 use async_trait::async_trait;
+use backoff::ExponentialBackoffBuilder;
+use carrot_commons::{http_client::HttpClient, ipfs};
 use diesel::{
     r2d2::{ConnectionManager, Pool},
     PgConnection,
 };
 use ethers::{
+    abi::RawLog,
+    contract::EthLogDecode,
     providers::{Http, Provider},
-    types::Log,
+    types::{Log, U64},
 };
 use mibs::types::{Listener as MibsListener, Update};
+use tracing::info_span;
+use tracing_futures::Instrument;
 
 use crate::{
+    commons::{PIN_CID_LOCALLY_MAX_ELAPSED_TIME, PIN_CID_WEB3_STORAGE_MAX_ELAPSED_TIME},
+    contracts::{
+        factory::FactoryEvents, kpi_token::KPIToken, templates_manager::TemplatesManagerEvents,
+    },
     db::models,
-    http_client::HttpClient,
-    ipfs::{cid_from_log, pin_cids_with_retry_non_blocking},
 };
 
 pub struct Listener {
@@ -58,13 +67,14 @@ impl Listener {
                     return;
                 }
 
-                tracing::info!("detected cid {} at block {}, pinning", block_number, cid);
-                let mut cids = HashSet::new();
-                cids.insert(cid);
-                pin_cids_with_retry_non_blocking(
-                    cids,
-                    self.ipfs_http_client.clone(),
-                    self.web3_storage_http_client.clone(),
+                tokio::spawn(
+                    pin_cid(
+                        block_number,
+                        cid.clone(),
+                        self.ipfs_http_client.clone(),
+                        self.web3_storage_http_client.clone(),
+                    )
+                    .instrument(info_span!("pinning", cid)),
                 );
             }
             Err(error) => tracing::error!("could not extract cid from log - {}", error),
@@ -95,7 +105,7 @@ impl MibsListener for Listener {
                 self.on_log(log).await;
             }
             Update::PastBatchCompleted {
-                from_block,
+                from_block: _,
                 to_block,
             } => {
                 self.update_checkpoint_block_number(to_block).await;
@@ -110,5 +120,79 @@ impl MibsListener for Listener {
                 }
             }
         }
+    }
+}
+
+async fn cid_from_log(log: Log, provider: Arc<Provider<Http>>) -> anyhow::Result<String> {
+    let raw_log = RawLog {
+        topics: log.topics,
+        data: log.data.to_vec(),
+    };
+    let cid_from_factory_event = match FactoryEvents::decode_log(&raw_log) {
+        Ok(FactoryEvents::CreateTokenFilter(data)) => {
+            let token = KPIToken::new(data.token, provider.clone());
+            let description = token.description().call().await.context(format!(
+                "could not get description cid for token 0x{:x}",
+                data.token
+            ))?;
+            Some(description)
+        }
+        _ => None,
+    };
+    let cid = match cid_from_factory_event {
+        Some(cid) => Ok(cid),
+        None => match TemplatesManagerEvents::decode_log(&raw_log) {
+            Ok(TemplatesManagerEvents::AddTemplateFilter(data)) => Ok(data.specification),
+            Ok(TemplatesManagerEvents::UpdateTemplateSpecificationFilter(data)) => {
+                Ok(data.new_specification)
+            }
+            Ok(TemplatesManagerEvents::UpgradeTemplateFilter(data)) => Ok(data.new_specification),
+            _ => Err(anyhow!("could not decode event")),
+        },
+    }
+    .context("an unexpected event was passed, bailing")?;
+
+    Ok(cid)
+}
+
+async fn pin_cid(
+    block_number: U64,
+    cid: String,
+    ipfs_http_client: Arc<HttpClient>,
+    web3_storage_http_client: Option<Arc<HttpClient>>,
+) {
+    tracing::info!("pinning cid {} detected at block {}", cid, block_number);
+
+    match ipfs::pin_cid_with_retry(
+        cid.clone(),
+        ipfs_http_client.clone(),
+        ExponentialBackoffBuilder::new()
+            .with_max_elapsed_time(Some(PIN_CID_LOCALLY_MAX_ELAPSED_TIME))
+            .build(),
+    )
+    .await
+    {
+        Ok(_) => {}
+        Err(err) => {
+            tracing::error!("could not pin cid {cid} locally: {err:?}");
+        }
+    }
+
+    if let Some(web3_storage_http_client) = &web3_storage_http_client {
+        match ipfs::pin_cid_web3_storage_with_retry(
+            cid.clone(),
+            ipfs_http_client.clone(),
+            web3_storage_http_client.clone(),
+            ExponentialBackoffBuilder::new()
+                .with_max_elapsed_time(Some(PIN_CID_WEB3_STORAGE_MAX_ELAPSED_TIME))
+                .build(),
+        )
+        .await
+        {
+            Ok(_) => {}
+            Err(err) => {
+                tracing::error!("could not pin cid {cid} on web3.storage: {err:?}");
+            }
+        };
     }
 }

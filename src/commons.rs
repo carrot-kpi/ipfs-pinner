@@ -1,10 +1,11 @@
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, time::Duration};
 
-use anyhow::Context;
 use ethers::types::Address;
 use serde::{Deserialize, Serialize};
 
-pub const HTTP_REQUEST_TIMEOUT: u64 = 30_000;
+pub const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
+pub const PIN_CID_LOCALLY_MAX_ELAPSED_TIME: Duration = Duration::from_secs(6_000);
+pub const PIN_CID_WEB3_STORAGE_MAX_ELAPSED_TIME: Duration = Duration::from_secs(6_000);
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ContractConfig {
@@ -29,20 +30,4 @@ pub struct Config {
     pub web3_storage_api_key: Option<String>,
     pub dev_mode: Option<bool>,
     pub chain_configs: HashMap<u64, ChainConfig>,
-}
-
-pub fn get_config(alt_path: Option<String>) -> anyhow::Result<Config> {
-    let default_path = confy::get_configuration_file_path("", "carrot-ipfs-pinner")
-        .context("could not get default config path for platform")?
-        .to_string_lossy()
-        .to_string();
-    let raw_path = alt_path.unwrap_or(default_path);
-    let path = Path::new(raw_path.as_str())
-        .canonicalize()
-        .context(format!("could not canonicalize config path {raw_path}"))?
-        .to_string_lossy()
-        .to_string();
-
-    tracing::info!("using path {} to read config", path);
-    confy::load_path::<Config>(path).context("could not read contracts config")
 }

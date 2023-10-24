@@ -1,14 +1,16 @@
 mod commons;
 mod contracts;
 mod db;
-mod http_client;
-mod ipfs;
 mod listener;
 mod telemetry;
 
-use std::{env, num::NonZeroU32, process::exit, sync::Arc, time::Duration};
+use std::{env, num::NonZeroU32, path::PathBuf, process::exit, sync::Arc, time::Duration};
 
 use anyhow::Context;
+use carrot_commons::{
+    config::{self},
+    http_client::HttpClient,
+};
 use diesel_migrations::{embed_migrations, EmbeddedMigrations, MigrationHarness};
 use ethers::{
     contract::EthEvent,
@@ -16,10 +18,10 @@ use ethers::{
     types::Filter,
 };
 use governor::{Quota, RateLimiter};
-use http_client::HttpClient;
 use mibs::{chain_config::ChainConfig, Mibs};
 
 use crate::{
+    commons::{Config, HTTP_TIMEOUT},
     contracts::{
         factory::CreateTokenFilter,
         templates_manager::{
@@ -39,14 +41,21 @@ const DEFAULT_LOGS_POLLING_INTERVAL_SECONDS: u64 = 30;
 async fn main() -> anyhow::Result<()> {
     telemetry::init()?;
 
-    let alt_config_path = env::var("CONFIG_PATH").ok();
-    let config = match commons::get_config(alt_config_path).context("could not read config") {
-        Ok(config) => config,
-        Err(error) => {
-            tracing::error!("{:#}", error);
-            exit(1);
-        }
+    let alt_config_path = if let Some(alt_config_path) = env::var("CONFIG_PATH").ok() {
+        let mut path = PathBuf::new();
+        path.push(alt_config_path);
+        Some(path)
+    } else {
+        None
     };
+    let config: Config =
+        match config::get_config("ipfs-pinner", alt_config_path).context("could not read config") {
+            Ok(config) => config,
+            Err(error) => {
+                tracing::error!("{:#}", error);
+                exit(1);
+            }
+        };
 
     tracing::info!("connecting to database");
     let db_connection_pool = match db::connect(&config.db_connection_string) {
@@ -74,9 +83,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     tracing::info!("ipfs api endpoint: {}", config.ipfs_api_endpoint);
-    let ipfs_http_client = match HttpClient::builder()
-        .base_url(config.ipfs_api_endpoint.to_owned())
-        .build()
+    let ipfs_http_client = match HttpClient::builder(config.ipfs_api_endpoint, HTTP_TIMEOUT).build()
     {
         Ok(ipfs_http_client) => ipfs_http_client,
         Err(error) => {
@@ -87,20 +94,20 @@ async fn main() -> anyhow::Result<()> {
     let ipfs_http_client = Arc::new(ipfs_http_client);
 
     let web3_storage_http_client = config.web3_storage_api_key.map(|token| {
-        let web3_storage_http_client = match HttpClient::builder()
-            .base_url("https://api.web3.storage".to_owned())
-            .bearer_auth_token(token)
-            .rate_limiter(RateLimiter::direct(Quota::per_second(
-                NonZeroU32::new(MAX_CALLS_PER_SECOND_WEB3_STORAGE).unwrap(),
-            )))
-            .build()
-        {
-            Ok(web3_storage_http_client) => web3_storage_http_client,
-            Err(error) => {
-                tracing::error!("{:#}", error);
-                exit(1);
-            }
-        };
+        let web3_storage_http_client =
+            match HttpClient::builder("https://api.web3.storage", HTTP_TIMEOUT)
+                .bearer_auth_token(token)
+                .rate_limiter(RateLimiter::direct(Quota::per_second(
+                    NonZeroU32::new(MAX_CALLS_PER_SECOND_WEB3_STORAGE).unwrap(),
+                )))
+                .build()
+            {
+                Ok(web3_storage_http_client) => web3_storage_http_client,
+                Err(error) => {
+                    tracing::error!("{:#}", error);
+                    exit(1);
+                }
+            };
         let web3_storage_http_client = Arc::new(web3_storage_http_client);
         tracing::info!("web3.storage pinning is enabled");
         web3_storage_http_client
