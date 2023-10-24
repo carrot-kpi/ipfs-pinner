@@ -12,7 +12,7 @@ use ethers::{
     abi::RawLog,
     contract::EthLogDecode,
     providers::{Http, Provider},
-    types::Log,
+    types::{Log, U64},
 };
 use mibs::types::{Listener as MibsListener, Update};
 use tracing::info_span;
@@ -68,6 +68,7 @@ impl Listener {
 
                 tokio::spawn(
                     pin_cid(
+                        block_number,
                         cid.clone(),
                         self.ipfs_http_client.clone(),
                         self.web3_storage_http_client.clone(),
@@ -154,11 +155,12 @@ async fn cid_from_log(log: Log, provider: Arc<Provider<Http>>) -> anyhow::Result
 }
 
 async fn pin_cid(
+    block_number: U64,
     cid: String,
     ipfs_http_client: Arc<HttpClient>,
     web3_storage_http_client: Option<Arc<HttpClient>>,
 ) {
-    tracing::info!("pinning cid {} detected at block {}", block_number, cid);
+    tracing::info!("pinning cid {} detected at block {}", cid, block_number);
 
     match ipfs::pin_cid_with_retry(
         cid.clone(),
