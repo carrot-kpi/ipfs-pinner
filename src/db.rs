@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use anyhow::Context;
 use diesel::{
     r2d2::{ConnectionManager, Pool},
