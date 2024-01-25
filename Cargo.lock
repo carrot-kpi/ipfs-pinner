@@ -1763,7 +1763,7 @@ dependencies = [
 
 [[package]]
 name = "ipfs-pinner"
-version = "0.13.8"
+version = "0.14.0"
 dependencies = [
  "anyhow",
  "async-trait",
