@@ -338,9 +338,9 @@ dependencies = [
 
 [[package]]
 name = "carrot-commons"
-version = "0.1.1"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f5dea7c2d4bf13c9bf1005584a9bc6a5dbac916969773d6248a603bed0b42a2d"
+checksum = "8243846337417bb07f97deeb026c32bfef276f4b3b047289e8ebb38d1a9f4408"
 dependencies = [
  "backoff",
  "directories 5.0.1",
