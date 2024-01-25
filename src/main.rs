@@ -4,7 +4,7 @@ mod db;
 mod listener;
 mod telemetry;
 
-use std::{env, num::NonZeroU32, path::PathBuf, process::exit, sync::Arc, time::Duration};
+use std::{env, path::PathBuf, process::exit, sync::Arc, time::Duration};
 
 use anyhow::Context;
 use carrot_commons::{
@@ -17,7 +17,6 @@ use ethers::{
     providers::{Http, Provider},
     types::Filter,
 };
-use governor::{Quota, RateLimiter};
 use mibs::{chain_config::ChainConfig, Mibs};
 
 use crate::{
@@ -34,7 +33,6 @@ use crate::{
 
 pub const MIGRATIONS: EmbeddedMigrations = embed_migrations!("./migrations");
 
-const MAX_CALLS_PER_SECOND_WEB3_STORAGE: u32 = 3;
 const DEFAULT_LOGS_POLLING_INTERVAL_SECONDS: u64 = 30;
 
 #[tokio::main]
@@ -82,36 +80,18 @@ async fn main() -> anyhow::Result<()> {
         db_connection.run_pending_migrations(MIGRATIONS).unwrap();
     }
 
-    tracing::info!("ipfs api endpoint: {}", config.ipfs_api_endpoint);
-    let ipfs_http_client = match HttpClient::builder(config.ipfs_api_endpoint, HTTP_TIMEOUT).build()
-    {
-        Ok(ipfs_http_client) => ipfs_http_client,
-        Err(error) => {
-            tracing::error!("{:#}", error);
-            exit(1);
-        }
-    };
-    let ipfs_http_client = Arc::new(ipfs_http_client);
-
-    let web3_storage_http_client = config.web3_storage_api_key.map(|token| {
-        let web3_storage_http_client =
-            match HttpClient::builder("https://api.web3.storage", HTTP_TIMEOUT)
-                .bearer_auth_token(token)
-                .rate_limiter(RateLimiter::direct(Quota::per_second(
-                    NonZeroU32::new(MAX_CALLS_PER_SECOND_WEB3_STORAGE).unwrap(),
-                )))
-                .build()
-            {
-                Ok(web3_storage_http_client) => web3_storage_http_client,
-                Err(error) => {
-                    tracing::error!("{:#}", error);
-                    exit(1);
-                }
-            };
-        let web3_storage_http_client = Arc::new(web3_storage_http_client);
-        tracing::info!("web3.storage pinning is enabled");
-        web3_storage_http_client
-    });
+    tracing::info!("data manager endpoint: {}", config.data_manager.endpoint);
+    let data_manager_http_client =
+        match HttpClient::builder(config.data_manager.endpoint, HTTP_TIMEOUT)
+            .bearer_auth_token(config.data_manager.api_key)
+            .build()
+        {
+            Ok(data_manager_http_client) => Arc::new(data_manager_http_client),
+            Err(error) => {
+                tracing::error!("{:#}", error);
+                exit(1);
+            }
+        };
 
     let mut mibs_builder = Mibs::builder();
     for (chain_id, chain_config) in config.chain_configs.into_iter() {
@@ -151,8 +131,7 @@ async fn main() -> anyhow::Result<()> {
             chain_id,
             provider.clone(),
             db_connection_pool.clone(),
-            ipfs_http_client.clone(),
-            web3_storage_http_client.clone(),
+            data_manager_http_client.clone(),
         );
 
         let chain_config_builder = ChainConfig::builder(

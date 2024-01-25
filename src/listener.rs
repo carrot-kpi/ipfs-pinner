@@ -3,7 +3,7 @@ use std::sync::Arc;
 use anyhow::{anyhow, Context};
 use async_trait::async_trait;
 use backoff::ExponentialBackoffBuilder;
-use carrot_commons::{http_client::HttpClient, ipfs};
+use carrot_commons::{data, http_client::HttpClient};
 use diesel::{
     r2d2::{ConnectionManager, Pool},
     PgConnection,
@@ -19,7 +19,7 @@ use tracing::info_span;
 use tracing_futures::Instrument;
 
 use crate::{
-    commons::{PIN_CID_LOCALLY_MAX_ELAPSED_TIME, PIN_CID_WEB3_STORAGE_MAX_ELAPSED_TIME},
+    commons::STORE_CID_IPFS_MAX_ELAPSED_TIME,
     contracts::{
         factory::FactoryEvents, kpi_token::KPIToken, templates_manager::TemplatesManagerEvents,
     },
@@ -30,9 +30,8 @@ pub struct Listener {
     chain_id: u64,
     provider: Arc<Provider<Http>>,
     db_connection_pool: Pool<ConnectionManager<PgConnection>>,
+    data_manager_http_client: Arc<HttpClient>,
     scanning_past: bool,
-    ipfs_http_client: Arc<HttpClient>,
-    web3_storage_http_client: Option<Arc<HttpClient>>,
 }
 
 impl Listener {
@@ -40,15 +39,13 @@ impl Listener {
         chain_id: u64,
         provider: Arc<Provider<Http>>,
         db_connection_pool: Pool<ConnectionManager<PgConnection>>,
-        ipfs_http_client: Arc<HttpClient>,
-        web3_storage_http_client: Option<Arc<HttpClient>>,
+        data_manager_http_client: Arc<HttpClient>,
     ) -> Self {
         Self {
             chain_id,
             provider,
             db_connection_pool,
-            ipfs_http_client,
-            web3_storage_http_client,
+            data_manager_http_client,
             scanning_past: true,
         }
     }
@@ -68,13 +65,12 @@ impl Listener {
                 }
 
                 tokio::spawn(
-                    pin_cid(
+                    store_cid_ipfs(
                         block_number,
                         cid.clone(),
-                        self.ipfs_http_client.clone(),
-                        self.web3_storage_http_client.clone(),
+                        self.data_manager_http_client.clone(),
                     )
-                    .instrument(info_span!("pinning", cid)),
+                    .instrument(info_span!("storing", cid)),
                 );
             }
             Err(error) => tracing::error!("could not extract cid from log - {}", error),
@@ -155,44 +151,23 @@ async fn cid_from_log(log: Log, provider: Arc<Provider<Http>>) -> anyhow::Result
     Ok(cid)
 }
 
-async fn pin_cid(
-    block_number: U64,
-    cid: String,
-    ipfs_http_client: Arc<HttpClient>,
-    web3_storage_http_client: Option<Arc<HttpClient>>,
-) {
+async fn store_cid_ipfs(block_number: U64, cid: String, data_manager_http_client: Arc<HttpClient>) {
     tracing::info!("pinning cid {} detected at block {}", cid, block_number);
 
-    match ipfs::pin_cid_with_retry(
+    match data::store_cid_ipfs_with_retry(
         cid.clone(),
-        ipfs_http_client.clone(),
+        data_manager_http_client.clone(),
         ExponentialBackoffBuilder::new()
-            .with_max_elapsed_time(Some(PIN_CID_LOCALLY_MAX_ELAPSED_TIME))
+            .with_max_elapsed_time(Some(STORE_CID_IPFS_MAX_ELAPSED_TIME))
             .build(),
     )
     .await
     {
         Ok(_) => {}
         Err(err) => {
-            tracing::error!("could not pin cid {cid} locally: {err:?}");
+            tracing::error!(
+                "could not store cid {cid} on ipfs through data manager service: {err:?}"
+            );
         }
-    }
-
-    if let Some(web3_storage_http_client) = &web3_storage_http_client {
-        match ipfs::pin_cid_web3_storage_with_retry(
-            cid.clone(),
-            ipfs_http_client.clone(),
-            web3_storage_http_client.clone(),
-            ExponentialBackoffBuilder::new()
-                .with_max_elapsed_time(Some(PIN_CID_WEB3_STORAGE_MAX_ELAPSED_TIME))
-                .build(),
-        )
-        .await
-        {
-            Ok(_) => {}
-            Err(err) => {
-                tracing::error!("could not pin cid {cid} on web3.storage: {err:?}");
-            }
-        };
     }
 }

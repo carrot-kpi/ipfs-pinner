@@ -1,6 +1,8 @@
-ipfs_api_endpoint: "http://127.0.0.1:5001"
 db_connection_string: "postgresql://user:password@127.0.0.1:5432/ipfs-pinner"
-web3_storage_api_key: "key"
+data_manager:
+  endpoint: "http://127.0.0.1:5003"
+  api_key: "key"
+dev_mode: true
 chain_configs:
   # gnosis
   100:

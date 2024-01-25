@@ -4,13 +4,18 @@ use ethers::types::Address;
 use serde::{Deserialize, Serialize};
 
 pub const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
-pub const PIN_CID_LOCALLY_MAX_ELAPSED_TIME: Duration = Duration::from_secs(6_000);
-pub const PIN_CID_WEB3_STORAGE_MAX_ELAPSED_TIME: Duration = Duration::from_secs(6_000);
+pub const STORE_CID_IPFS_MAX_ELAPSED_TIME: Duration = Duration::from_secs(6_000);
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ContractConfig {
     pub address: Address,
     pub deployment_block: u64,
+}
+
+#[derive(Default, Debug, Serialize, Deserialize)]
+pub struct DataManagerConfig {
+    pub endpoint: String,
+    pub api_key: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -25,9 +30,8 @@ pub struct ChainConfig {
 
 #[derive(Default, Debug, Serialize, Deserialize)]
 pub struct Config {
-    pub ipfs_api_endpoint: String,
     pub db_connection_string: String,
-    pub web3_storage_api_key: Option<String>,
+    pub data_manager: DataManagerConfig,
     pub dev_mode: Option<bool>,
     pub chain_configs: HashMap<u64, ChainConfig>,
 }
