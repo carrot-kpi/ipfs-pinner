@@ -31,7 +31,6 @@ pub struct ChainConfig {
 #[derive(Default, Debug, Serialize, Deserialize)]
 pub struct Config {
     pub db_connection_string: String,
-    pub data_cnd_endpoint: String,
     pub data_manager: DataManagerConfig,
     pub dev_mode: Option<bool>,
     pub chain_configs: HashMap<u64, ChainConfig>,
