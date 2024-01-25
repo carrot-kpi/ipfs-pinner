@@ -151,11 +151,7 @@ async fn cid_from_log(log: Log, provider: Arc<Provider<Http>>) -> anyhow::Result
     Ok(cid)
 }
 
-async fn store_cid_ipfs(
-    block_number: U64,
-    cid: String,
-    data_manager_http_client: Arc<HttpClient>,
-) {
+async fn store_cid_ipfs(block_number: U64, cid: String, data_manager_http_client: Arc<HttpClient>) {
     tracing::info!("pinning cid {} detected at block {}", cid, block_number);
 
     match data::store_cid_ipfs_with_retry(
@@ -169,7 +165,9 @@ async fn store_cid_ipfs(
     {
         Ok(_) => {}
         Err(err) => {
-            tracing::error!("could not store cid {cid} on ipfs: {err:?}");
+            tracing::error!(
+                "could not store cid {cid} on ipfs through data manager service: {err:?}"
+            );
         }
     }
 }
