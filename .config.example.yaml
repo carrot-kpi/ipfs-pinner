@@ -1,6 +1,7 @@
 db_connection_string: "postgresql://user:password@127.0.0.1:5432/ipfs-pinner"
-data_uploader_endpoint: "http://127.0.0.1:5003"
-data_uploader_api_key: "key"
+data_manager:
+  endpoint: "http://127.0.0.1:5003"
+  api_key: "key"
 dev_mode: true
 chain_configs:
   # gnosis

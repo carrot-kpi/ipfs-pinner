@@ -12,6 +12,12 @@ pub struct ContractConfig {
     pub deployment_block: u64,
 }
 
+#[derive(Default, Debug, Serialize, Deserialize)]
+pub struct DataManagerConfig {
+    pub endpoint: String,
+    pub api_key: String,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ChainConfig {
     pub rpc_endpoint: String,
@@ -26,8 +32,7 @@ pub struct ChainConfig {
 pub struct Config {
     pub db_connection_string: String,
     pub data_cnd_endpoint: String,
-    pub data_uploader_endpoint: String,
-    pub data_uploader_api_key: String,
+    pub data_manager: DataManagerConfig,
     pub dev_mode: Option<bool>,
     pub chain_configs: HashMap<u64, ChainConfig>,
 }

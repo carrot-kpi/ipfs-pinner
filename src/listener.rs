@@ -30,7 +30,7 @@ pub struct Listener {
     chain_id: u64,
     provider: Arc<Provider<Http>>,
     db_connection_pool: Pool<ConnectionManager<PgConnection>>,
-    data_uploader_http_client: Arc<HttpClient>,
+    data_manager_http_client: Arc<HttpClient>,
     scanning_past: bool,
 }
 
@@ -39,13 +39,13 @@ impl Listener {
         chain_id: u64,
         provider: Arc<Provider<Http>>,
         db_connection_pool: Pool<ConnectionManager<PgConnection>>,
-        data_uploader_http_client: Arc<HttpClient>,
+        data_manager_http_client: Arc<HttpClient>,
     ) -> Self {
         Self {
             chain_id,
             provider,
             db_connection_pool,
-            data_uploader_http_client,
+            data_manager_http_client,
             scanning_past: true,
         }
     }
@@ -68,7 +68,7 @@ impl Listener {
                     store_cid_ipfs(
                         block_number,
                         cid.clone(),
-                        self.data_uploader_http_client.clone(),
+                        self.data_manager_http_client.clone(),
                     )
                     .instrument(info_span!("storing", cid)),
                 );
@@ -154,13 +154,13 @@ async fn cid_from_log(log: Log, provider: Arc<Provider<Http>>) -> anyhow::Result
 async fn store_cid_ipfs(
     block_number: U64,
     cid: String,
-    data_uploader_http_client: Arc<HttpClient>,
+    data_manager_http_client: Arc<HttpClient>,
 ) {
     tracing::info!("pinning cid {} detected at block {}", cid, block_number);
 
     match data::store_cid_ipfs_with_retry(
         cid.clone(),
-        data_uploader_http_client.clone(),
+        data_manager_http_client.clone(),
         ExponentialBackoffBuilder::new()
             .with_max_elapsed_time(Some(STORE_CID_IPFS_MAX_ELAPSED_TIME))
             .build(),

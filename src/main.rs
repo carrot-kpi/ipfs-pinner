@@ -80,13 +80,13 @@ async fn main() -> anyhow::Result<()> {
         db_connection.run_pending_migrations(MIGRATIONS).unwrap();
     }
 
-    tracing::info!("data uploader endpoint: {}", config.data_uploader_endpoint);
-    let data_uploader_http_client =
-        match HttpClient::builder(config.data_uploader_endpoint, HTTP_TIMEOUT)
-            .bearer_auth_token(config.data_uploader_api_key)
+    tracing::info!("data manager endpoint: {}", config.data_manager.endpoint);
+    let data_manager_http_client =
+        match HttpClient::builder(config.data_manager.endpoint, HTTP_TIMEOUT)
+            .bearer_auth_token(config.data_manager.api_key)
             .build()
         {
-            Ok(data_uploader_http_client) => Arc::new(data_uploader_http_client),
+            Ok(data_manager_http_client) => Arc::new(data_manager_http_client),
             Err(error) => {
                 tracing::error!("{:#}", error);
                 exit(1);
@@ -131,7 +131,7 @@ async fn main() -> anyhow::Result<()> {
             chain_id,
             provider.clone(),
             db_connection_pool.clone(),
-            data_uploader_http_client.clone(),
+            data_manager_http_client.clone(),
         );
 
         let chain_config_builder = ChainConfig::builder(
