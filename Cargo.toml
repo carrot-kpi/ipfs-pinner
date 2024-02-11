@@ -17,7 +17,7 @@ confy = { version = "0.5.1", features = [
 ], default-features = false }
 diesel = { version = "2.1.0", features = ["postgres", "r2d2"] }
 diesel_migrations = { version = "2.1.0", features = ["postgres"] }
-ethers = { version = "2.0.7", features = ["rustls"] }
+ethers = { version = "2.0.13", features = ["rustls"] }
 governor = "0.6.0"
 mibs = "0.14.0"
 reqwest = { version = "0.11.18", features = [
